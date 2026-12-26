@@ -1,6 +1,6 @@
 //! KEMOVE HID discovery and the G5KB report protocol.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::CString;
 use std::thread::sleep;
 use std::time::Duration;
@@ -114,8 +114,15 @@ fn open_selected(
     }
 
     let mut found: Vec<(Profile, String, String)> = Vec::new();
+    let mut seen_paths: HashSet<String> = HashSet::new();
     for info in api.device_list() {
         let path = info.path().to_string_lossy().into_owned();
+        // hidapi can expose the same composite interface more than once for
+        // different HID top-level collections.  The path is the device node we
+        // would open, so deduplicate on it before judging ambiguity.
+        if !seen_paths.insert(path.clone()) {
+            continue;
+        }
         let direct = info.product_string().unwrap_or("").to_owned();
         let product = if direct.is_empty() {
             family_products
