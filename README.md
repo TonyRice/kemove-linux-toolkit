@@ -48,6 +48,17 @@ Run Rust tests with:
 cargo test
 ```
 
+Read-only native probe:
+
+```bash
+~/.local/bin/kemove --probe
+```
+
+If the app reports no keyboard after a replug, run the probe and check that the
+KEMOVE udev rule is installed. If the app-menu entry does not appear
+immediately, run `update-desktop-database ~/.local/share/applications` or log
+out and back in once.
+
 ## Device inventory
 
 ```bash

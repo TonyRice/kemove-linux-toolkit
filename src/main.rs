@@ -10,6 +10,23 @@ use relm4::RelmApp;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+
+    if args.iter().skip(1).any(|arg| arg == "--probe") {
+        match device::read_state(None) {
+            Ok(state) => {
+                println!("{} — {}", state.profile.name, state.product);
+                println!("path: {}", state.path);
+                println!("lighting: {}", state.lighting.describe());
+                println!("side: {}", state.lighting.side_describe());
+                println!("colour records: {}", state.colour_raw.len() / 21);
+            }
+            Err(err) => {
+                eprintln!("probe failed: {err}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let explicit_hidden = args
         .iter()
         .skip(1)

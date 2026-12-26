@@ -1,5 +1,6 @@
 //! KEMOVE HID discovery and the G5KB report protocol.
 
+use std::collections::HashMap;
 use std::ffi::CString;
 use std::thread::sleep;
 use std::time::Duration;
@@ -61,14 +62,20 @@ pub struct DeviceState {
     pub colour_raw: Vec<u8>,
 }
 
-fn matches(profile: &Profile, info: &hidapi::DeviceInfo) -> bool {
+fn path_prefix(path: &str) -> String {
+    path.rsplit_once(':')
+        .map(|(prefix, _)| prefix.to_owned())
+        .unwrap_or_else(|| path.to_owned())
+}
+
+fn matches(profile: &Profile, info: &hidapi::DeviceInfo, product: &str) -> bool {
     if info.vendor_id() != profile.vendor_id
         || info.product_id() != profile.product_id
         || info.interface_number() != 1
     {
         return false;
     }
-    let product = info.product_string().unwrap_or("").to_lowercase();
+    let product = product.to_lowercase();
     profile
         .product_contains
         .iter()
@@ -91,12 +98,37 @@ fn open_selected(
         ));
     }
 
+    // Composite interfaces can briefly report an empty product string after
+    // re-enumeration.  The sibling interface has the same USB path prefix and
+    // usually keeps the product string, so use it as a fallback.
+    let mut family_products: HashMap<String, String> = HashMap::new();
+    for info in api.device_list() {
+        if let Some(product) = info.product_string() {
+            if !product.is_empty() {
+                family_products.insert(
+                    path_prefix(&info.path().to_string_lossy()),
+                    product.to_owned(),
+                );
+            }
+        }
+    }
+
     let mut found: Vec<(Profile, String, String)> = Vec::new();
     for info in api.device_list() {
-        let product = info.product_string().unwrap_or("").to_owned();
         let path = info.path().to_string_lossy().into_owned();
+        let direct = info.product_string().unwrap_or("").to_owned();
+        let product = if direct.is_empty() {
+            family_products
+                .get(&path_prefix(&path))
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            direct
+        };
         for profile in PROFILES {
-            if wanted.map(|p| p.key == profile.key).unwrap_or(true) && matches(profile, &info) {
+            if wanted.map(|p| p.key == profile.key).unwrap_or(true)
+                && matches(profile, &info, &product)
+            {
                 found.push((profile.clone(), product.clone(), path.clone()));
             }
         }
