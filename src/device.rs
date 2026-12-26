@@ -247,6 +247,31 @@ fn read_lighting_with_retry(dev: &HidDevice) -> Result<Vec<u8>, String> {
     Err(last)
 }
 
+pub struct DeviceHandle {
+    _api: HidApi,
+    pub dev: HidDevice,
+    pub profile: Profile,
+}
+
+impl DeviceHandle {
+    pub fn read_lighting(&self) -> Result<Vec<u8>, String> {
+        read_lighting_with_retry(&self.dev)
+    }
+
+    pub fn write_realtime(&self, frame: &[u8]) -> Result<(), String> {
+        write_block(&self.dev, 0x08, frame)
+    }
+}
+
+pub fn open(profile_key: Option<&str>) -> Result<DeviceHandle, String> {
+    let (api, dev, profile, _product, _path) = open_selected_retry(profile_key)?;
+    Ok(DeviceHandle {
+        _api: api,
+        dev,
+        profile,
+    })
+}
+
 pub fn read_state(profile_key: Option<&str>) -> Result<DeviceState, String> {
     let (_api, dev, profile, product, path) = open_selected(profile_key)?;
     let lighting_raw = read_lighting_with_retry(&dev)?;

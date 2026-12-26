@@ -21,6 +21,8 @@ Current native foundation:
 - profile-based HID discovery for K61SE, K87-1980, and K87SE-1980
 - lighting state, brightness controls, K87 side-light controls, and captured
   lighting restore
+- native live music visualiser: system-audio capture, FFT, 18-band visualiser
+  designs, palettes, and real-time `0x08` frame streaming
 - login-startup toggle using a systemd user service, with XDG autostart fallback
 - top-bar tray indicator (`ksni`) and hide-to-tray behavior
 - persistent `~/.config/kemove/settings.json`
@@ -39,8 +41,8 @@ KEMOVE udev rule via sudo. Replug the keyboard once after installation.
 
 The **Settings → Start at login** switch installs `~/.config/systemd/user/kemove.service`
 (or XDG autostart when systemd is unavailable). The Python CLIs remain the
-reference implementation and are still used for keymaps and the live music
-visualiser.
+reference implementation and are still used for keymap editing and protocol
+research.
 
 Run Rust tests with:
 

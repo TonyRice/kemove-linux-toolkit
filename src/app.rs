@@ -1,4 +1,5 @@
 use crate::device::{self, DeviceState};
+use crate::music::{self, DESIGNS, PALETTES};
 use crate::settings::{self, Settings};
 use crate::startup;
 use crate::tray::{self, KemoveTray, TrayStatus};
@@ -10,6 +11,9 @@ use relm4::prelude::*;
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 #[derive(Debug)]
@@ -19,6 +23,11 @@ pub enum Msg {
     Brightness(i8),
     SideColour(u8),
     RestoreBaseline,
+    StartMusic,
+    StopMusic,
+    MusicFinished(Result<(), String>),
+    SetMusicDesign(usize),
+    SetMusicPalette(usize),
     AutostartToggled(bool),
     StartMinimizedToggled(bool),
     ShowWindow(Option<String>),
@@ -36,10 +45,20 @@ pub struct AppWidgets {
     busy_label: gtk::Label,
     refresh_button: gtk::Button,
     side_buttons: Vec<gtk::Button>,
+    music_status_label: gtk::Label,
+    music_start_button: gtk::Button,
+    music_stop_button: gtk::Button,
+    music_design_dropdown: gtk::DropDown,
+    music_palette_dropdown: gtk::DropDown,
     autostart_switch: adw::SwitchRow,
     start_minimized_switch: adw::SwitchRow,
     syncing: Rc<Cell<bool>>,
     log_buffer: gtk::TextBuffer,
+}
+
+struct MusicSession {
+    stop: Arc<AtomicBool>,
+    join: JoinHandle<()>,
 }
 
 pub struct AppModel {
@@ -53,6 +72,10 @@ pub struct AppModel {
     last_refresh: Instant,
     tray_handle: Option<ksni::blocking::Handle<KemoveTray>>,
     tray_sig: String,
+    music: Option<MusicSession>,
+    music_design: usize,
+    music_palette: usize,
+    music_status: String,
 }
 
 impl AppModel {
@@ -130,6 +153,14 @@ impl AppModel {
             self.window.set_visible(true);
         }
         self.window.present();
+    }
+
+    fn stop_music(&mut self) {
+        if let Some(session) = self.music.take() {
+            session.stop.store(true, Ordering::Relaxed);
+            let _ = session.join.join();
+            self.music_status = "Stopped.".to_owned();
+        }
     }
 }
 
@@ -223,20 +254,63 @@ impl SimpleComponent for AppModel {
         music_page.set_margin_bottom(24);
         music_page.set_margin_start(24);
         music_page.set_margin_end(24);
-        let music_title = gtk::Label::new(Some("Music visualiser"));
+        let music_title = gtk::Label::new(Some("Live music visualiser"));
         music_title.add_css_class("title-2");
         music_title.set_xalign(0.0);
         let music_body = gtk::Label::new(Some(
-            "The live music visualiser is still available from the CLI:\n\n\
-             python3 kemove_music_live.py --profile k87-1980 \\\n\
-             --side-flag 1 --side-mode 3 --side-colour 2 --seconds 30 --force\n\n\
-             This page will host the native audio visualiser in the next pass.",
+            "Captures the system speaker mix and streams real-time colour frames to the keyboard.\
+             Close the vendor app first. The side strip keeps its current hardware state.",
         ));
         music_body.set_wrap(true);
         music_body.set_xalign(0.0);
+        let music_status_label = gtk::Label::new(Some("Stopped."));
+        music_status_label.set_wrap(true);
+        music_status_label.set_xalign(0.0);
+
+        let design_names: Vec<&str> = DESIGNS.iter().map(|(name, _)| *name).collect();
+        let palette_names: Vec<&str> = PALETTES.iter().map(|(name, _)| *name).collect();
+        let music_design_dropdown = gtk::DropDown::from_strings(&design_names);
+        let music_palette_dropdown = gtk::DropDown::from_strings(&palette_names);
+        let design_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        design_row.append(&gtk::Label::new(Some("Design")));
+        design_row.append(&music_design_dropdown);
+        let palette_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        palette_row.append(&gtk::Label::new(Some("Palette")));
+        palette_row.append(&music_palette_dropdown);
+
+        let music_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let music_start_button = gtk::Button::with_label("Start music");
+        let music_stop_button = gtk::Button::with_label("Stop music");
+        music_stop_button.set_sensitive(false);
+        music_buttons.append(&music_start_button);
+        music_buttons.append(&music_stop_button);
+
         music_page.append(&music_title);
         music_page.append(&music_body);
-
+        music_page.append(&design_row);
+        music_page.append(&palette_row);
+        music_page.append(&music_buttons);
+        music_page.append(&music_status_label);
+        {
+            let sender = sender.clone();
+            music_start_button.connect_clicked(move |_| sender.input(Msg::StartMusic));
+        }
+        {
+            let sender = sender.clone();
+            music_stop_button.connect_clicked(move |_| sender.input(Msg::StopMusic));
+        }
+        {
+            let sender = sender.clone();
+            music_design_dropdown.connect_selected_notify(move |row| {
+                sender.input(Msg::SetMusicDesign(row.selected() as usize));
+            });
+        }
+        {
+            let sender = sender.clone();
+            music_palette_dropdown.connect_selected_notify(move |row| {
+                sender.input(Msg::SetMusicPalette(row.selected() as usize));
+            });
+        }
         let settings_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
         settings_page.set_margin_top(24);
         settings_page.set_margin_bottom(24);
@@ -406,6 +480,10 @@ impl SimpleComponent for AppModel {
             last_refresh: Instant::now() - Duration::from_secs(10),
             tray_handle,
             tray_sig: String::new(),
+            music: None,
+            music_design: 0,
+            music_palette: 2,
+            music_status: "Stopped.".to_owned(),
         };
 
         if start_hidden {
@@ -428,6 +506,11 @@ impl SimpleComponent for AppModel {
             busy_label,
             refresh_button,
             side_buttons,
+            music_status_label,
+            music_start_button,
+            music_stop_button,
+            music_design_dropdown,
+            music_palette_dropdown,
             autostart_switch,
             start_minimized_switch,
             syncing,
@@ -491,6 +574,63 @@ impl SimpleComponent for AppModel {
                     self.set_status("No captured lighting baseline yet.", true);
                 }
             }
+            Msg::StartMusic => {
+                if self.music.is_some() {
+                    self.music_status = "Music is already running.".to_owned();
+                    return;
+                }
+                let Some(state) = self.state.as_ref() else {
+                    self.music_status = "No keyboard detected.".to_owned();
+                    return;
+                };
+                let profile_key = state.profile.key;
+                let design = DESIGNS[self.music_design.min(DESIGNS.len() - 1)].1;
+                let palette = PALETTES[self.music_palette.min(PALETTES.len() - 1)].1;
+                let stop = Arc::new(AtomicBool::new(false));
+                let stop_thread = stop.clone();
+                let sender_thread = sender.clone();
+                let join = std::thread::spawn(move || {
+                    let result = music::run(Some(profile_key), design, palette, stop_thread);
+                    let _ = sender_thread.input(Msg::MusicFinished(result));
+                });
+                self.music = Some(MusicSession { stop, join });
+                self.music_status = "Starting music…".to_owned();
+                self.append_log("Music visualiser started");
+            }
+            Msg::StopMusic => {
+                self.stop_music();
+                self.append_log("Music visualiser stopped");
+            }
+            Msg::MusicFinished(result) => {
+                self.music = None;
+                match result {
+                    Ok(()) => {
+                        self.music_status = "Stopped.".to_owned();
+                        self.append_log("Music visualiser stopped");
+                    }
+                    Err(err) => {
+                        self.music_status = format!("Stopped with error: {err}");
+                        self.append_log(format!("Music visualiser failed: {err}"));
+                        self.set_status(format!("Music visualiser failed: {err}"), true);
+                    }
+                }
+            }
+            Msg::SetMusicDesign(index) => {
+                if index < DESIGNS.len() {
+                    self.music_design = index;
+                    if self.music.is_some() {
+                        self.music_status = "Restart music to apply the new design.".to_owned();
+                    }
+                }
+            }
+            Msg::SetMusicPalette(index) => {
+                if index < PALETTES.len() {
+                    self.music_palette = index;
+                    if self.music.is_some() {
+                        self.music_status = "Restart music to apply the new palette.".to_owned();
+                    }
+                }
+            }
             Msg::AutostartToggled(enabled) => match startup::set_enabled(enabled) {
                 Ok(()) => {
                     self.settings.login_startup_initialized = true;
@@ -533,6 +673,7 @@ impl SimpleComponent for AppModel {
                 }
             }
             Msg::Quit => {
+                self.stop_music();
                 if let Some(handle) = self.tray_handle.take() {
                     handle.shutdown().wait();
                 }
@@ -594,6 +735,23 @@ impl SimpleComponent for AppModel {
             .busy_label
             .set_text(if self.busy { "Working…" } else { "" });
         widgets.refresh_button.set_sensitive(!self.busy);
+
+        widgets.music_status_label.set_text(&self.music_status);
+        let music_running = self.music.is_some();
+        widgets
+            .music_start_button
+            .set_sensitive(!music_running && self.state.is_some());
+        widgets.music_stop_button.set_sensitive(music_running);
+        if widgets.music_design_dropdown.selected() != self.music_design as u32 {
+            widgets
+                .music_design_dropdown
+                .set_selected(self.music_design as u32);
+        }
+        if widgets.music_palette_dropdown.selected() != self.music_palette as u32 {
+            widgets
+                .music_palette_dropdown
+                .set_selected(self.music_palette as u32);
+        }
 
         widgets.syncing.set(true);
         let startup_enabled = startup::is_enabled();

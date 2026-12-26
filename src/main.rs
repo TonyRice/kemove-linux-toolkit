@@ -1,6 +1,8 @@
 mod app;
+mod audio;
 mod device;
 mod lighting;
+mod music;
 mod settings;
 mod startup;
 mod tray;

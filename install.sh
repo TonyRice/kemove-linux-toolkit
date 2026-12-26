@@ -50,15 +50,15 @@ case "$PKG_MGR" in
         sudo apt-get update
         sudo apt-get install -y build-essential pkg-config \
             libgtk-4-dev libadwaita-1-dev libglib2.0-dev \
-            libwayland-dev libxkbcommon-dev libudev-dev libhidapi-dev curl
+            libwayland-dev libxkbcommon-dev libudev-dev libhidapi-dev libpulse-dev curl
         ;;
     dnf)
         sudo dnf install -y gcc pkgconf-pkg-config gtk4-devel libadwaita-devel \
-            glib2-devel wayland-devel libxkbcommon-devel systemd-devel hidapi-devel curl
+            glib2-devel wayland-devel libxkbcommon-devel systemd-devel hidapi-devel pulseaudio-libs-devel curl
         ;;
     pacman)
         sudo pacman -S --needed --noconfirm base-devel pkgconf gtk4 libadwaita \
-            glib2 wayland libxkbcommon hidapi curl
+            glib2 wayland libxkbcommon hidapi libpulse curl
         ;;
 esac
 
