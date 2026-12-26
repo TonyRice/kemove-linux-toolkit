@@ -204,7 +204,7 @@ impl SimpleComponent for AppModel {
 
         let side_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let mut side_buttons = Vec::new();
-        for (label, colour) in [("Side red", 0u8), ("Side blue", 2u8), ("Side green", 1u8)] {
+        for (label, colour) in [("Side red", 0u8), ("Side blue", 2u8)] {
             let button = gtk::Button::with_label(label);
             let sender = sender.clone();
             button.connect_clicked(move |_| sender.input(Msg::SideColour(colour)));
