@@ -98,6 +98,16 @@ impl AppModel {
         }
     }
 
+    fn append_error(&mut self, message: impl Into<String>) {
+        let message = message.into();
+        logging::error(&message);
+        self.logs.push(message);
+        if self.logs.len() > 300 {
+            let drop = self.logs.len() - 300;
+            self.logs.drain(0..drop);
+        }
+    }
+
     fn log_text(&self) -> String {
         let file = logging::tail(400);
         if !file.is_empty() {
@@ -576,8 +586,7 @@ impl SimpleComponent for AppModel {
                         self.set_status(format!("{label} complete."), false);
                     }
                     Err(err) => {
-                        logging::error(format!("{label} failed: {err}"));
-                        self.append_log(format!("{label} failed: {err}"));
+                        self.append_error(format!("{label} failed: {err}"));
                         self.set_status(format!("{label} failed: {err}"), true);
                     }
                 }
@@ -642,7 +651,7 @@ impl SimpleComponent for AppModel {
                     }
                     Err(err) => {
                         self.music_status = format!("Stopped with error: {err}");
-                        self.append_log(format!("Music visualiser failed: {err}"));
+                        self.append_error(format!("Music visualiser failed: {err}"));
                         self.set_status(format!("Music visualiser failed: {err}"), true);
                     }
                 }
