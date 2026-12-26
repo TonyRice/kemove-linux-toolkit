@@ -272,9 +272,9 @@ pub fn open(profile_key: Option<&str>) -> Result<DeviceHandle, String> {
     })
 }
 
-pub fn read_state(profile_key: Option<&str>) -> Result<DeviceState, String> {
-    let (_api, dev, profile, product, path) = open_selected(profile_key)?;
-    let lighting_raw = read_lighting_with_retry(&dev)?;
+fn read_state_once(profile_key: Option<&str>) -> Result<DeviceState, String> {
+    let (_api, dev, profile, product, path) = open_selected_retry(profile_key)?;
+    let lighting_raw = read_block(&dev, 0x04, lighting::LIGHTING_SIZE)?;
     let lighting = lighting::parse(&lighting_raw)?;
     let colour_raw = read_block(&dev, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
     Ok(DeviceState {
@@ -287,8 +287,20 @@ pub fn read_state(profile_key: Option<&str>) -> Result<DeviceState, String> {
     })
 }
 
+pub fn read_state(profile_key: Option<&str>) -> Result<DeviceState, String> {
+    let mut last = String::new();
+    for _ in 0..12 {
+        match read_state_once(profile_key) {
+            Ok(state) => return Ok(state),
+            Err(err) => last = err,
+        }
+        sleep(Duration::from_millis(250));
+    }
+    Err(last)
+}
+
 pub fn write_lighting(profile_key: Option<&str>, body: &[u8]) -> Result<DeviceState, String> {
-    let (_api, dev, _profile, _product, _path) = open_selected(profile_key)?;
+    let (_api, dev, _profile, _product, _path) = open_selected_retry(profile_key)?;
     write_block(&dev, 0x04, body)?;
     sleep(Duration::from_millis(100));
     drop(dev);
@@ -307,7 +319,7 @@ pub fn write_lighting(profile_key: Option<&str>, body: &[u8]) -> Result<DeviceSt
 }
 
 pub fn set_brightness(profile_key: Option<&str>, delta: i8) -> Result<DeviceState, String> {
-    let (_api, dev, profile, product, path) = open_selected(profile_key)?;
+    let (_api, dev, profile, product, path) = open_selected_retry(profile_key)?;
     let before = read_lighting_with_retry(&dev)?;
     let state = lighting::parse(&before)?;
     let brightness = state.brightness.unwrap_or(3);
@@ -340,7 +352,7 @@ pub fn set_side(
     mode: u8,
     colour: u8,
 ) -> Result<DeviceState, String> {
-    let (_api, dev, profile, product, path) = open_selected(profile_key)?;
+    let (_api, dev, profile, product, path) = open_selected_retry(profile_key)?;
     if !profile.side_light {
         return Err(format!("{} has no side-light zone", profile.name));
     }
