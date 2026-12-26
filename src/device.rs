@@ -1,0 +1,306 @@
+//! KEMOVE HID discovery and the G5KB report protocol.
+
+use std::ffi::CString;
+use std::thread::sleep;
+use std::time::Duration;
+
+use hidapi::{HidApi, HidDevice};
+
+use crate::lighting::{self, LightingState};
+
+pub const REPORT_ID: u8 = 0x06;
+pub const REPORT_LEN: usize = 520;
+pub const KEYMAP_SIZE: usize = 504;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Profile {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub product_contains: &'static [&'static str],
+    pub side_light: bool,
+}
+
+pub const K61SE: Profile = Profile {
+    key: "k61se",
+    name: "KEMOVE K61SE",
+    vendor_id: 0x258A,
+    product_id: 0x010C,
+    product_contains: &["k61se"],
+    side_light: false,
+};
+
+pub const K87: Profile = Profile {
+    key: "k87-1980",
+    name: "KEMOVE K87-1980",
+    vendor_id: 0x258A,
+    product_id: 0x010C,
+    product_contains: &["k87-1980"],
+    side_light: true,
+};
+
+pub const K87SE: Profile = Profile {
+    key: "k87se-1980",
+    name: "KEMOVE K87SE-1980",
+    vendor_id: 0x258A,
+    product_id: 0x0164,
+    product_contains: &["k87se-1980"],
+    side_light: false,
+};
+
+pub const PROFILES: &[Profile] = &[K61SE, K87, K87SE];
+
+#[derive(Clone, Debug)]
+pub struct DeviceState {
+    pub profile: Profile,
+    pub product: String,
+    pub path: String,
+    pub lighting_raw: Vec<u8>,
+    pub lighting: LightingState,
+    pub colour_raw: Vec<u8>,
+}
+
+fn matches(profile: &Profile, info: &hidapi::DeviceInfo) -> bool {
+    if info.vendor_id() != profile.vendor_id
+        || info.product_id() != profile.product_id
+        || info.interface_number() != 1
+    {
+        return false;
+    }
+    let product = info.product_string().unwrap_or("").to_lowercase();
+    profile
+        .product_contains
+        .iter()
+        .all(|term| product.contains(term))
+}
+
+pub fn profile_by_key(key: &str) -> Option<Profile> {
+    PROFILES.iter().copied().find(|profile| profile.key == key)
+}
+
+fn open_selected(
+    profile_key: Option<&str>,
+) -> Result<(HidApi, HidDevice, Profile, String, String), String> {
+    let api = HidApi::new().map_err(|err| format!("initialising hidapi: {err}"))?;
+    let wanted = profile_key.and_then(profile_by_key);
+    if profile_key.is_some() && wanted.is_none() {
+        return Err(format!(
+            "unknown device profile: {}",
+            profile_key.unwrap_or("")
+        ));
+    }
+
+    let mut found: Vec<(Profile, String, String)> = Vec::new();
+    for info in api.device_list() {
+        let product = info.product_string().unwrap_or("").to_owned();
+        let path = info.path().to_string_lossy().into_owned();
+        for profile in PROFILES {
+            if wanted.map(|p| p.key == profile.key).unwrap_or(true) && matches(profile, &info) {
+                found.push((profile.clone(), product.clone(), path.clone()));
+            }
+        }
+    }
+    if found.is_empty() {
+        return Err(match wanted {
+            Some(profile) => format!("{} not found", profile.name),
+            None => "no recognised KEMOVE keyboard found".to_owned(),
+        });
+    }
+    if found.len() > 1 {
+        let names: Vec<_> = found
+            .iter()
+            .map(|(profile, product, _)| format!("{} ({})", profile.name, product))
+            .collect();
+        return Err(format!(
+            "multiple recognised keyboards found: {}; select a profile",
+            names.join(", ")
+        ));
+    }
+
+    let (profile, product, path) = found.remove(0);
+    let c_path = CString::new(path.clone()).map_err(|_| "device path contains NUL".to_owned())?;
+    let dev = api
+        .open_path(&c_path)
+        .map_err(|err| format!("opening {}: {err}", profile.name))?;
+    Ok((api, dev, profile, product, path))
+}
+
+fn open_selected_retry(
+    profile_key: Option<&str>,
+) -> Result<(HidApi, HidDevice, Profile, String, String), String> {
+    let mut last = String::new();
+    for _ in 0..24 {
+        match open_selected(profile_key) {
+            Ok(found) => return Ok(found),
+            Err(err) => last = err,
+        }
+        sleep(Duration::from_millis(250));
+    }
+    Err(format!("keyboard did not reappear: {last}"))
+}
+
+fn read_block(dev: &HidDevice, op: u8, size: usize) -> Result<Vec<u8>, String> {
+    let mut req = [0u8; REPORT_LEN];
+    req[0] = REPORT_ID;
+    req[1] = 0x80 | op;
+    req[2] = 0;
+    req[3] = 0;
+    req[4] = 1;
+    req[5] = 0;
+    req[6] = (size & 0xFF) as u8;
+    req[7] = (size >> 8) as u8;
+    dev.send_feature_report(&req)
+        .map_err(|err| format!("read request 0x{:02X}: {err}", op))?;
+    sleep(Duration::from_millis(30));
+    let mut buf = [0u8; REPORT_LEN];
+    buf[0] = REPORT_ID;
+    let n = dev
+        .get_feature_report(&mut buf)
+        .map_err(|err| format!("read reply 0x{:02X}: {err}", op))?;
+    if n < 8 + size {
+        return Err(format!("short reply to 0x{op:02X}: {n} bytes"));
+    }
+    if buf[0] == REPORT_ID && (buf[1] & 0x7F) == op {
+        Ok(buf[8..8 + size].to_vec())
+    } else if (buf[0] & 0x7F) == op {
+        Ok(buf[7..7 + size].to_vec())
+    } else {
+        Err(format!(
+            "unexpected reply to 0x{op:02X}: {}",
+            buf[..16]
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ))
+    }
+}
+
+fn write_block(dev: &HidDevice, op: u8, body: &[u8]) -> Result<(), String> {
+    if body.len() > REPORT_LEN - 8 {
+        return Err(format!("block too large: {} bytes", body.len()));
+    }
+    let mut out = [0u8; REPORT_LEN];
+    out[0] = REPORT_ID;
+    out[1] = op;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 1;
+    out[5] = 0;
+    out[6] = (body.len() & 0xFF) as u8;
+    out[7] = (body.len() >> 8) as u8;
+    out[8..8 + body.len()].copy_from_slice(body);
+    dev.send_feature_report(&out)
+        .map_err(|err| format!("write 0x{op:02X}: {err}"))?;
+    Ok(())
+}
+
+fn read_lighting_with_retry(dev: &HidDevice) -> Result<Vec<u8>, String> {
+    let mut last = String::new();
+    for _ in 0..20 {
+        match read_block(dev, 0x04, lighting::LIGHTING_SIZE) {
+            Ok(body) => return Ok(body),
+            Err(err) => last = err,
+        }
+        sleep(Duration::from_millis(250));
+    }
+    Err(last)
+}
+
+pub fn read_state(profile_key: Option<&str>) -> Result<DeviceState, String> {
+    let (_api, dev, profile, product, path) = open_selected(profile_key)?;
+    let lighting_raw = read_lighting_with_retry(&dev)?;
+    let lighting = lighting::parse(&lighting_raw)?;
+    let colour_raw = read_block(&dev, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    Ok(DeviceState {
+        profile,
+        product,
+        path,
+        lighting_raw,
+        lighting,
+        colour_raw,
+    })
+}
+
+pub fn write_lighting(profile_key: Option<&str>, body: &[u8]) -> Result<DeviceState, String> {
+    let (_api, dev, _profile, _product, _path) = open_selected(profile_key)?;
+    write_block(&dev, 0x04, body)?;
+    sleep(Duration::from_millis(100));
+    drop(dev);
+    let (_api2, dev2, profile2, product2, path2) = open_selected_retry(profile_key)?;
+    let lighting_raw = read_lighting_with_retry(&dev2)?;
+    let lighting = lighting::parse(&lighting_raw)?;
+    let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    Ok(DeviceState {
+        profile: profile2,
+        product: product2,
+        path: path2,
+        lighting_raw,
+        lighting,
+        colour_raw,
+    })
+}
+
+pub fn set_brightness(profile_key: Option<&str>, delta: i8) -> Result<DeviceState, String> {
+    let (_api, dev, profile, product, path) = open_selected(profile_key)?;
+    let before = read_lighting_with_retry(&dev)?;
+    let state = lighting::parse(&before)?;
+    let brightness = state.brightness.unwrap_or(3);
+    let value = if delta >= 0 {
+        (brightness + delta as u8).min(5)
+    } else {
+        brightness.saturating_sub((-delta) as u8).max(1)
+    };
+    let after = lighting::edit(&before, Some(value), None, None, None, None)?;
+    write_block(&dev, 0x04, &after)?;
+    sleep(Duration::from_millis(100));
+    drop(dev);
+    let (_api2, dev2, _profile2, _product2, _path2) = open_selected_retry(profile_key)?;
+    let lighting_raw = read_lighting_with_retry(&dev2)?;
+    let lighting = lighting::parse(&lighting_raw)?;
+    let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    Ok(DeviceState {
+        profile,
+        product,
+        path,
+        lighting_raw,
+        lighting,
+        colour_raw,
+    })
+}
+
+pub fn set_side(
+    profile_key: Option<&str>,
+    flag: u8,
+    mode: u8,
+    colour: u8,
+) -> Result<DeviceState, String> {
+    let (_api, dev, profile, product, path) = open_selected(profile_key)?;
+    if !profile.side_light {
+        return Err(format!("{} has no side-light zone", profile.name));
+    }
+    let before = read_lighting_with_retry(&dev)?;
+    let after = lighting::edit(&before, None, None, Some(flag), Some(mode), Some(colour))?;
+    write_block(&dev, 0x04, &after)?;
+    sleep(Duration::from_millis(100));
+    drop(dev);
+    let (_api2, dev2, _, _, _) = open_selected_retry(profile_key)?;
+    let lighting_raw = read_lighting_with_retry(&dev2)?;
+    let lighting = lighting::parse(&lighting_raw)?;
+    let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    Ok(DeviceState {
+        profile,
+        product,
+        path,
+        lighting_raw,
+        lighting,
+        colour_raw,
+    })
+}
+
+#[allow(dead_code)]
+pub fn read_keymap(profile_key: Option<&str>) -> Result<Vec<u8>, String> {
+    let (_api, dev, _profile, _product, _path) = open_selected(profile_key)?;
+    read_block(&dev, 0x03, KEYMAP_SIZE)
+}

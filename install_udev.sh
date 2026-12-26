@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the K61SE input/hidraw uaccess rule and reload udev.
+# Install the KEMOVE input/hidraw uaccess rule and reload udev.
 # Replug the keyboard once afterward so the new ACLs are applied.
 set -eu
 

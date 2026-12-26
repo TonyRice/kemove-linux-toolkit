@@ -431,7 +431,13 @@ The Python profile layer has started:
   offline decoding for either colour format
 - Tests cover both keyboard layouts, both colour formats, and snapshot diffs
 
-Still pending: K87 write round-trips and the 2.4G transport.
+The native `kemove` Rust app is now scaffolded under `src/` with Relm4,
+libadwaita, HID lighting/side-light controls, settings, login startup, tray,
+and logs. Its music page is still a placeholder; the Python live visualiser is
+still the audio implementation.
+
+Still pending: full keymap/music UI, K87 write round-trips, and the 2.4G
+transport.
 
 ## 13. Next Action
 

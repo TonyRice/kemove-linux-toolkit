@@ -42,3 +42,6 @@ vendor/
 
 # Desktop junk
 .DS_Store
+
+# Rust build output
+target/

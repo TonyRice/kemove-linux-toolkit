@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Kemove
+Comment=Control KEMOVE keyboards: lighting, keymaps, side light and music
+Exec=kemove
+Icon=input-keyboard
+Terminal=false
+Categories=Utility;
+Keywords=kemove;k87;k61se;keyboard;keymap;lighting;rgb;music;
+StartupNotify=true
+StartupWMClass=kemove

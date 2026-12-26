@@ -6,3 +6,7 @@ SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_VENDOR_ID}=="258a", ENV{ID_MODEL_ID
 
 # Also cover the HID raw node used by the configuration tools.
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", TAG+="uaccess"
+
+# K87SE-1980 uses PID 0164.
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_VENDOR_ID}=="258a", ENV{ID_MODEL_ID}=="0164", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="0164", TAG+="uaccess"

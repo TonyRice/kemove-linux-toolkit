@@ -10,6 +10,47 @@ Close the vendor app before running a lighting or keymap writer. One writer at
 a time: the app keeps re-asserting its own state and will fight the host-side
 tools.
 
+## Native app (Rust / GTK4)
+
+The `kemove` binary is a native GTK4/libadwaita app modeled after the local
+`wwan-gui` and `thunderman` projects.
+
+Current native foundation:
+
+- Relm4 + libadwaita window with Overview, Music, Settings, and Logs pages
+- profile-based HID discovery for K61SE, K87-1980, and K87SE-1980
+- lighting state, brightness controls, K87 side-light controls, and captured
+  lighting restore
+- login-startup toggle using a systemd user service, with XDG autostart fallback
+- top-bar tray indicator (`ksni`) and hide-to-tray behavior
+- persistent `~/.config/kemove/settings.json`
+
+Build and install:
+
+```bash
+sudo apt install build-essential pkg-config \
+  libgtk-4-dev libadwaita-1-dev libglib2.0-dev \
+  libwayland-dev libxkbcommon-dev libudev-dev libhidapi-dev
+cargo build --release
+install -Dm755 target/release/kemove ~/.local/bin/kemove
+mkdir -p ~/.local/share/applications
+sed "s|^Exec=.*|Exec=$HOME/.local/bin/kemove|" \
+  dist/kemove.desktop > ~/.local/share/applications/kemove.desktop
+./install_udev.sh
+```
+
+Run it with `~/.local/bin/kemove` or from the application menu. The
+**Settings → Start at login** switch installs `~/.config/systemd/user/kemove.service`
+(or XDG autostart when systemd is unavailable). The Python CLIs remain the
+reference implementation and are still used for keymaps and the live music
+visualiser.
+
+Run Rust tests with:
+
+```bash
+cargo test
+```
+
 ## Device inventory
 
 ```bash
@@ -29,7 +70,7 @@ python3 -m kemove.lighting_cli read --profile k87-1980 --save-dir evidence/captu
 python3 -m kemove.lighting_cli set --profile k87-1980 --brightness 3 --dry-run
 python3 -m kemove.lighting_cli set --profile k87-1980 --brightness 3 --yes --force
 python3 -m kemove.lighting_cli set --profile k87-1980 \
-  --side-mode 2 --side-colour 1 --dry-run
+  --side-flag 1 --side-mode 3 --side-colour 2 --dry-run
 
 # Live speaker-driven visualiser on the K87, with a solid side strip
 python3 kemove_music_live.py --profile k87-1980 \
@@ -39,7 +80,7 @@ python3 kemove_music_live.py --profile k87-1980 \
 # The side strip is separate from the main real-time frame.
 # Set its hardware effect/colour before starting the music:
 python3 -m kemove.lighting_cli set --profile k87-1980 \
-  --side-mode 1 --side-colour 2 --yes --force
+  --side-flag 1 --side-mode 3 --side-colour 2 --yes --force
 python3 -m kemove.lighting_cli set --profile k87-1980 \
   --restore evidence/captures/k87-before/lighting.bin --yes --force
 ```
@@ -65,7 +106,9 @@ finished.
 
 | Directory | Purpose |
 |---|---|
-| `kemove/` | Shared profiles, discovery, layout/lighting/snapshot codecs, read-only probe |
+| `src/` | Native Rust/GTK4 application (`kemove`) |
+| `dist/` | Desktop entry for the native app |
+| `kemove/` | Shared Python profiles, discovery, layout/lighting/snapshot codecs, read-only probe |
 | `k61se_*.py` | Daily runtime tools and the verified K61SE implementation |
 | `research/` | Capture, dump, and reverse-engineering scripts |
 | `evidence/` | Local captures and dumps; only canonical fixtures are tracked |

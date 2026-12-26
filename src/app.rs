@@ -1,0 +1,612 @@
+use crate::device::{self, DeviceState};
+use crate::settings::{self, Settings};
+use crate::startup;
+use crate::tray::{self, KemoveTray, TrayStatus};
+
+use relm4::adw;
+use relm4::adw::prelude::*;
+use relm4::gtk;
+use relm4::prelude::*;
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+#[derive(Debug)]
+pub enum Msg {
+    Refresh,
+    WorkerResult(Result<DeviceState, String>, String),
+    Brightness(i8),
+    SideColour(u8),
+    RestoreBaseline,
+    AutostartToggled(bool),
+    StartMinimizedToggled(bool),
+    ShowWindow(Option<String>),
+    HideToTray,
+    Quit,
+    Tick,
+}
+
+pub struct AppWidgets {
+    device_label: gtk::Label,
+    lighting_label: gtk::Label,
+    side_label: gtk::Label,
+    status_label: gtk::Label,
+    busy_spinner: gtk::Spinner,
+    busy_label: gtk::Label,
+    refresh_button: gtk::Button,
+    side_buttons: Vec<gtk::Button>,
+    autostart_switch: adw::SwitchRow,
+    start_minimized_switch: adw::SwitchRow,
+    syncing: Rc<Cell<bool>>,
+    log_buffer: gtk::TextBuffer,
+}
+
+pub struct AppModel {
+    window: adw::ApplicationWindow,
+    state: Option<DeviceState>,
+    baseline: Option<Vec<u8>>,
+    busy: bool,
+    status: Option<(String, bool)>,
+    logs: Vec<String>,
+    settings: Settings,
+    last_refresh: Instant,
+    tray_handle: Option<ksni::blocking::Handle<KemoveTray>>,
+    tray_sig: String,
+}
+
+impl AppModel {
+    fn profile_key(&self) -> Option<&'static str> {
+        self.state.as_ref().map(|state| state.profile.key)
+    }
+
+    fn set_status(&mut self, message: impl Into<String>, error: bool) {
+        self.status = Some((message.into(), error));
+    }
+
+    fn append_log(&mut self, message: impl Into<String>) {
+        self.logs.push(message.into());
+        if self.logs.len() > 300 {
+            let drop = self.logs.len() - 300;
+            self.logs.drain(0..drop);
+        }
+    }
+
+    fn log_text(&self) -> String {
+        if self.logs.is_empty() {
+            "No actions yet.\n".to_owned()
+        } else {
+            let mut text = self.logs.join("\n");
+            text.push('\n');
+            text
+        }
+    }
+
+    fn update_tray(&mut self) {
+        let status = TrayStatus {
+            connected: self.state.is_some(),
+            product: self
+                .state
+                .as_ref()
+                .map(|state| state.product.clone())
+                .unwrap_or_default(),
+            profile: self
+                .state
+                .as_ref()
+                .map(|state| state.profile.name.to_owned())
+                .unwrap_or_default(),
+        };
+        let signature = format!("{status:?}");
+        if signature == self.tray_sig {
+            return;
+        }
+        self.tray_sig = signature;
+        if let Some(handle) = &self.tray_handle {
+            let _ = handle.update(move |tray| tray.status = status);
+        }
+    }
+
+    fn run_task(
+        &mut self,
+        sender: ComponentSender<Self>,
+        label: &'static str,
+        task: impl FnOnce(Option<&'static str>) -> Result<DeviceState, String> + Send + 'static,
+    ) {
+        if self.busy {
+            return;
+        }
+        self.busy = true;
+        self.status = None;
+        let profile = self.profile_key();
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let result = task(profile);
+            sender.input(Msg::WorkerResult(result, label.to_owned()));
+        });
+    }
+
+    fn present_window(&self) {
+        if !self.window.is_visible() {
+            self.window.set_visible(true);
+        }
+        self.window.present();
+    }
+}
+
+impl SimpleComponent for AppModel {
+    type Init = bool;
+    type Input = Msg;
+    type Output = ();
+    type Widgets = AppWidgets;
+    type Root = adw::ApplicationWindow;
+
+    fn init_root() -> Self::Root {
+        adw::ApplicationWindow::builder()
+            .title("Kemove")
+            .default_width(860)
+            .default_height(720)
+            .build()
+    }
+
+    fn init(
+        start_hidden: Self::Init,
+        root: Self::Root,
+        sender: ComponentSender<Self>,
+    ) -> ComponentParts<Self> {
+        let settings = settings::load();
+        let syncing = Rc::new(Cell::new(false));
+
+        let device_label = gtk::Label::new(Some("No keyboard detected"));
+        device_label.set_wrap(true);
+        device_label.set_xalign(0.0);
+        device_label.add_css_class("title-3");
+
+        let lighting_label = gtk::Label::new(Some("Lighting: —"));
+        lighting_label.set_wrap(true);
+        lighting_label.set_xalign(0.0);
+
+        let side_label = gtk::Label::new(Some("Side strip: —"));
+        side_label.set_wrap(true);
+        side_label.set_xalign(0.0);
+
+        let status_label = gtk::Label::new(None);
+        status_label.set_wrap(true);
+        status_label.set_xalign(0.0);
+        status_label.set_visible(false);
+        status_label.set_margin_start(18);
+        status_label.set_margin_end(18);
+        status_label.set_margin_top(6);
+        status_label.set_margin_bottom(6);
+
+        let overview = gtk::Box::new(gtk::Orientation::Vertical, 18);
+        overview.set_margin_top(24);
+        overview.set_margin_bottom(24);
+        overview.set_margin_start(24);
+        overview.set_margin_end(24);
+        overview.append(&device_label);
+        overview.append(&lighting_label);
+        overview.append(&side_label);
+
+        let brightness_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let dim = gtk::Button::with_label("Brightness −");
+        let bright = gtk::Button::with_label("Brightness +");
+        brightness_box.append(&dim);
+        brightness_box.append(&bright);
+        overview.append(&brightness_box);
+        {
+            let sender = sender.clone();
+            dim.connect_clicked(move |_| sender.input(Msg::Brightness(-1)));
+        }
+        {
+            let sender = sender.clone();
+            bright.connect_clicked(move |_| sender.input(Msg::Brightness(1)));
+        }
+
+        let side_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let mut side_buttons = Vec::new();
+        for (label, colour) in [("Side red", 0u8), ("Side blue", 2u8), ("Side green", 1u8)] {
+            let button = gtk::Button::with_label(label);
+            let sender = sender.clone();
+            button.connect_clicked(move |_| sender.input(Msg::SideColour(colour)));
+            side_box.append(&button);
+            side_buttons.push(button);
+        }
+        overview.append(&side_box);
+
+        let restore = gtk::Button::with_label("Restore captured lighting");
+        let sender_restore = sender.clone();
+        restore.connect_clicked(move |_| sender_restore.input(Msg::RestoreBaseline));
+        overview.append(&restore);
+
+        let music_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        music_page.set_margin_top(24);
+        music_page.set_margin_bottom(24);
+        music_page.set_margin_start(24);
+        music_page.set_margin_end(24);
+        let music_title = gtk::Label::new(Some("Music visualiser"));
+        music_title.add_css_class("title-2");
+        music_title.set_xalign(0.0);
+        let music_body = gtk::Label::new(Some(
+            "The live music visualiser is still available from the CLI:\n\n\
+             python3 kemove_music_live.py --profile k87-1980 \\\n\
+             --side-flag 1 --side-mode 3 --side-colour 2 --seconds 30 --force\n\n\
+             This page will host the native audio visualiser in the next pass.",
+        ));
+        music_body.set_wrap(true);
+        music_body.set_xalign(0.0);
+        music_page.append(&music_title);
+        music_page.append(&music_body);
+
+        let settings_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        settings_page.set_margin_top(24);
+        settings_page.set_margin_bottom(24);
+        settings_page.set_margin_start(24);
+        settings_page.set_margin_end(24);
+        let settings_title = gtk::Label::new(Some("Startup"));
+        settings_title.add_css_class("title-2");
+        settings_title.set_xalign(0.0);
+        settings_page.append(&settings_title);
+
+        let autostart_switch = adw::SwitchRow::new();
+        autostart_switch.set_title("Start at login");
+        autostart_switch.set_subtitle(startup::backend_label());
+        autostart_switch.set_active(startup::is_enabled());
+        settings_page.append(&autostart_switch);
+        {
+            let sender = sender.clone();
+            let syncing = syncing.clone();
+            autostart_switch.connect_active_notify(move |row| {
+                if syncing.get() {
+                    return;
+                }
+                sender.input(Msg::AutostartToggled(row.is_active()));
+            });
+        }
+
+        let start_minimized_switch = adw::SwitchRow::new();
+        start_minimized_switch.set_title("Start minimized");
+        start_minimized_switch
+            .set_subtitle("Hide the window on a normal launch; the tray icon remains");
+        start_minimized_switch.set_active(settings.start_minimized);
+        settings_page.append(&start_minimized_switch);
+        {
+            let sender = sender.clone();
+            let syncing = syncing.clone();
+            start_minimized_switch.connect_active_notify(move |row| {
+                if syncing.get() {
+                    return;
+                }
+                sender.input(Msg::StartMinimizedToggled(row.is_active()));
+            });
+        }
+
+        let logs_page = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        logs_page.set_margin_top(12);
+        logs_page.set_margin_bottom(12);
+        logs_page.set_margin_start(12);
+        logs_page.set_margin_end(12);
+        let log_buffer = gtk::TextBuffer::new(None);
+        let log_view = gtk::TextView::builder()
+            .editable(false)
+            .cursor_visible(false)
+            .monospace(true)
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .buffer(&log_buffer)
+            .build();
+        let log_scroll = gtk::ScrolledWindow::builder()
+            .vexpand(true)
+            .hexpand(true)
+            .child(&log_view)
+            .build();
+        logs_page.append(&log_scroll);
+
+        let stack = adw::ViewStack::new();
+        stack.set_vexpand(true);
+        stack.add_titled_with_icon(
+            &overview,
+            Some("overview"),
+            "Overview",
+            "input-keyboard-symbolic",
+        );
+        stack.add_titled_with_icon(
+            &music_page,
+            Some("music"),
+            "Music",
+            "audio-speakers-symbolic",
+        );
+        stack.add_titled_with_icon(
+            &settings_page,
+            Some("settings"),
+            "Settings",
+            "preferences-system-symbolic",
+        );
+        stack.add_titled_with_icon(
+            &logs_page,
+            Some("logs"),
+            "Logs",
+            "utilities-terminal-symbolic",
+        );
+
+        let switcher = adw::ViewSwitcher::new();
+        switcher.set_stack(Some(&stack));
+
+        let header = adw::HeaderBar::new();
+        header.set_title_widget(Some(&switcher));
+
+        let hide_button = gtk::Button::builder()
+            .icon_name("window-minimize-symbolic")
+            .tooltip_text("Hide to top bar")
+            .build();
+        header.pack_start(&hide_button);
+
+        let refresh_button = gtk::Button::builder()
+            .icon_name("view-refresh-symbolic")
+            .tooltip_text("Refresh keyboard state (read-only)")
+            .build();
+        let busy_spinner = gtk::Spinner::new();
+        busy_spinner.set_visible(false);
+        let busy_label = gtk::Label::new(None);
+        busy_label.add_css_class("caption");
+        busy_label.add_css_class("dim-label");
+        busy_label.set_visible(false);
+        let header_end = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        header_end.append(&busy_label);
+        header_end.append(&busy_spinner);
+        header_end.append(&refresh_button);
+        header.pack_end(&header_end);
+
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&status_label);
+        content.append(&stack);
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&header);
+        toolbar.set_content(Some(&content));
+        root.set_content(Some(&toolbar));
+
+        {
+            let sender = sender.clone();
+            refresh_button.connect_clicked(move |_| sender.input(Msg::Refresh));
+        }
+        {
+            let sender = sender.clone();
+            hide_button.connect_clicked(move |_| sender.input(Msg::HideToTray));
+        }
+
+        let tray_handle = tray::spawn(sender.clone());
+        let has_tray = tray_handle.is_some();
+        hide_button.set_sensitive(has_tray);
+        root.connect_close_request(move |window| {
+            if has_tray {
+                window.set_visible(false);
+                gtk::glib::Propagation::Stop
+            } else {
+                gtk::glib::Propagation::Proceed
+            }
+        });
+
+        {
+            let tick_sender = sender.clone();
+            std::thread::Builder::new()
+                .name("kemove-ticker".to_owned())
+                .spawn(move || loop {
+                    std::thread::sleep(Duration::from_secs(5));
+                    tick_sender.input(Msg::Tick);
+                })
+                .expect("starting kemove ticker");
+        }
+
+        let mut model = Self {
+            window: root.clone(),
+            state: None,
+            baseline: None,
+            busy: false,
+            status: None,
+            logs: Vec::new(),
+            settings,
+            last_refresh: Instant::now() - Duration::from_secs(10),
+            tray_handle,
+            tray_sig: String::new(),
+        };
+
+        if start_hidden {
+            if has_tray {
+                root.set_visible(false);
+            } else {
+                model.present_window();
+            }
+        }
+        model.run_task(sender.clone(), "Read keyboard state", |profile| {
+            device::read_state(profile)
+        });
+
+        let widgets = AppWidgets {
+            device_label,
+            lighting_label,
+            side_label,
+            status_label,
+            busy_spinner,
+            busy_label,
+            refresh_button,
+            side_buttons,
+            autostart_switch,
+            start_minimized_switch,
+            syncing,
+            log_buffer,
+        };
+        ComponentParts { model, widgets }
+    }
+
+    fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
+        match msg {
+            Msg::Refresh => {
+                if !self.busy {
+                    self.run_task(sender, "Read keyboard state", |profile| {
+                        device::read_state(profile)
+                    });
+                }
+            }
+            Msg::Tick => {
+                if !self.busy && self.last_refresh.elapsed() >= Duration::from_secs(5) {
+                    self.run_task(sender, "Refresh", |profile| device::read_state(profile));
+                }
+            }
+            Msg::WorkerResult(result, label) => {
+                self.busy = false;
+                self.last_refresh = Instant::now();
+                match result {
+                    Ok(state) => {
+                        if self.baseline.is_none() {
+                            self.baseline = Some(state.lighting_raw.clone());
+                        }
+                        self.append_log(format!(
+                            "{label}: {} ({})",
+                            state.profile.name, state.product
+                        ));
+                        self.state = Some(state);
+                        self.update_tray();
+                        self.set_status(format!("{label} complete."), false);
+                    }
+                    Err(err) => {
+                        self.append_log(format!("{label} failed: {err}"));
+                        self.set_status(format!("{label} failed: {err}"), true);
+                    }
+                }
+            }
+            Msg::Brightness(delta) => {
+                self.run_task(sender, "Change brightness", move |profile| {
+                    device::set_brightness(profile, delta)
+                });
+            }
+            Msg::SideColour(colour) => {
+                self.run_task(sender, "Set side colour", move |profile| {
+                    device::set_side(profile, 1, 3, colour)
+                });
+            }
+            Msg::RestoreBaseline => {
+                if let Some(baseline) = self.baseline.clone() {
+                    self.run_task(sender, "Restore captured lighting", move |profile| {
+                        device::write_lighting(profile, &baseline)
+                    });
+                } else {
+                    self.set_status("No captured lighting baseline yet.", true);
+                }
+            }
+            Msg::AutostartToggled(enabled) => match startup::set_enabled(enabled) {
+                Ok(()) => {
+                    self.settings.login_startup_initialized = true;
+                    let _ = settings::save(&self.settings);
+                    self.set_status(
+                        if enabled {
+                            format!("Login startup enabled via {}.", startup::backend_label())
+                        } else {
+                            "Login startup disabled.".to_owned()
+                        },
+                        false,
+                    );
+                }
+                Err(err) => self.set_status(format!("Could not update login startup: {err}"), true),
+            },
+            Msg::StartMinimizedToggled(enabled) => {
+                self.settings.start_minimized = enabled;
+                if let Err(err) = settings::save(&self.settings) {
+                    self.set_status(format!("Could not save settings: {err}"), true);
+                } else {
+                    self.set_status(
+                        if enabled {
+                            "Start minimized enabled."
+                        } else {
+                            "Start minimized disabled."
+                        },
+                        false,
+                    );
+                }
+            }
+            Msg::ShowWindow(token) => {
+                if let Some(token) = token {
+                    self.window.set_startup_id(&token);
+                }
+                self.present_window();
+            }
+            Msg::HideToTray => {
+                if self.tray_handle.is_some() {
+                    self.window.set_visible(false);
+                }
+            }
+            Msg::Quit => {
+                if let Some(handle) = self.tray_handle.take() {
+                    handle.shutdown().wait();
+                }
+                if let Some(app) = self.window.application() {
+                    app.quit();
+                }
+            }
+        }
+    }
+
+    fn update_view(&self, widgets: &mut Self::Widgets, _sender: ComponentSender<Self>) {
+        if let Some(state) = &self.state {
+            widgets.device_label.set_text(&format!(
+                "{} — {}\n{}",
+                state.profile.name, state.product, state.path
+            ));
+            widgets.lighting_label.set_text(&format!(
+                "Lighting: {}\nColour records: {}",
+                state.lighting.describe(),
+                state.colour_raw.len() / 21
+            ));
+            widgets
+                .side_label
+                .set_text(&format!("Side strip: {}", state.lighting.side_describe()));
+            for button in &widgets.side_buttons {
+                button.set_sensitive(state.profile.side_light);
+            }
+        } else {
+            widgets.device_label.set_text("No keyboard detected");
+            widgets.lighting_label.set_text("Lighting: —");
+            widgets.side_label.set_text("Side strip: —");
+            for button in &widgets.side_buttons {
+                button.set_sensitive(false);
+            }
+        }
+
+        if let Some((message, error)) = &self.status {
+            widgets.status_label.set_text(message);
+            widgets.status_label.set_visible(true);
+            if *error {
+                widgets.status_label.remove_css_class("success");
+                widgets.status_label.add_css_class("error");
+            } else {
+                widgets.status_label.remove_css_class("error");
+                widgets.status_label.add_css_class("success");
+            }
+        } else {
+            widgets.status_label.set_visible(false);
+        }
+
+        widgets.busy_spinner.set_visible(self.busy);
+        if self.busy {
+            widgets.busy_spinner.start();
+        } else {
+            widgets.busy_spinner.stop();
+        }
+        widgets.busy_label.set_visible(self.busy);
+        widgets
+            .busy_label
+            .set_text(if self.busy { "Working…" } else { "" });
+        widgets.refresh_button.set_sensitive(!self.busy);
+
+        widgets.syncing.set(true);
+        let startup_enabled = startup::is_enabled();
+        if widgets.autostart_switch.is_active() != startup_enabled {
+            widgets.autostart_switch.set_active(startup_enabled);
+        }
+        if widgets.start_minimized_switch.is_active() != self.settings.start_minimized {
+            widgets
+                .start_minimized_switch
+                .set_active(self.settings.start_minimized);
+        }
+        widgets.syncing.set(false);
+
+        widgets.log_buffer.set_text(&self.log_text());
+    }
+}
