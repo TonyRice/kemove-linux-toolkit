@@ -12,14 +12,6 @@ pub struct TrayStatus {
 }
 
 impl TrayStatus {
-    pub fn label(&self) -> &'static str {
-        if self.connected {
-            "KM on"
-        } else {
-            "KM off"
-        }
-    }
-
     pub fn description(&self) -> String {
         if self.connected {
             if self.product.is_empty() {
