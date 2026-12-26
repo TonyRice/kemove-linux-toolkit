@@ -231,12 +231,14 @@ pub fn run(
     design: Design,
     palette: Palette,
     stop: Arc<AtomicBool>,
+    started: impl FnOnce() + Send,
 ) -> Result<(), String> {
     let mut handle = device::open(profile_key)?;
     let profile = handle.profile;
     let baseline = handle.read_lighting()?;
     let audio = audio::Audio::start();
     let mut peaks = [0f32; BANDS];
+    let mut started: Option<Box<dyn FnOnce() + Send>> = Some(Box::new(started));
     let start = Instant::now();
 
     let result = (|| loop {
@@ -255,11 +257,13 @@ pub fn run(
             start.elapsed().as_secs_f32(),
             &mut peaks,
         );
-        if let Err(_) = handle.write_realtime(&frame) {
+        if handle.write_realtime(&frame).is_err() {
             match device::open(Some(profile.key)) {
                 Ok(replacement) => handle = replacement,
                 Err(open_error) => return Err(format!("music write failed: {open_error}")),
             }
+        } else if let Some(callback) = started.take() {
+            callback();
         }
         sleep(Duration::from_millis(40));
     })();

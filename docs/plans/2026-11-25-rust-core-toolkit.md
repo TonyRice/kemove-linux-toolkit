@@ -436,8 +436,11 @@ lighting/side-light controls, settings, login startup, tray, logs, and a native
 live music visualiser (PipeWire/Pulse monitor -> FFT -> 18-band frames ->
 `0x08` streaming).
 
-Still pending: native keymap UI, full side-mode/colour mapping, and the 2.4G
-transport.
+The Lighting page now has effect/brightness/speed/rainbow controls and the
+window uses a sidebar layout.
+
+Still pending: native keymap/macro editors, full side-mode/colour mapping, and
+the 2.4G transport.
 
 ## 13. Next Action
 

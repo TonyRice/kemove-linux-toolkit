@@ -17,10 +17,11 @@ The `kemove` binary is a native GTK4/libadwaita app modeled after the local
 
 Current native foundation:
 
-- Relm4 + libadwaita window with Overview, Music, Settings, and Logs pages
+- Relm4 + libadwaita dark window with a sidebar: Overview, Lighting, Music,
+  Settings, and Logs pages
 - profile-based HID discovery for K61SE, K87-1980, and K87SE-1980
-- lighting state, brightness controls, K87 side-light controls, and captured
-  lighting restore
+- lighting editor: effect, brightness, speed, rainbow flag, K87 side-light
+  controls, and captured lighting restore
 - native live music visualiser: system-audio capture, FFT, 18-band visualiser
   designs, palettes, and real-time `0x08` frame streaming
 - login-startup toggle using a systemd user service, with XDG autostart fallback

@@ -17,6 +17,26 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+const MODE_OPTIONS: &[(u8, &str)] = &[
+    (0, "Off"),
+    (1, "Solid"),
+    (2, "Pulsing"),
+    (3, "Rotating"),
+    (4, "Typing feedback"),
+    (5, "Rainbow pixel"),
+    (7, "Typing whole"),
+    (8, "Rainbow pulse / rotate"),
+    (9, "Rainbow candy"),
+    (10, "Rainbow snake"),
+    (11, "Rainbow wave"),
+    (12, "Typing single"),
+    (13, "Wave pulse"),
+    (15, "Spinning"),
+    (16, "Wave 2"),
+    (17, "Pulse 2"),
+    (20, "User light"),
+];
+
 #[derive(Debug)]
 pub enum Msg {
     Refresh,
@@ -24,9 +44,14 @@ pub enum Msg {
     Brightness(i8),
     SideColour(u8),
     RestoreBaseline,
+    SetMode(u8),
+    SetBrightnessLevel(u8),
+    SetSpeedLevel(u8),
+    SetRainbow(bool),
     StartMusic,
     StopMusic,
     MusicFinished(Result<(), String>),
+    MusicPlaying,
     SetMusicDesign(usize),
     SetMusicPalette(usize),
     AutostartToggled(bool),
@@ -46,6 +71,10 @@ pub struct AppWidgets {
     busy_label: gtk::Label,
     refresh_button: gtk::Button,
     side_buttons: Vec<gtk::Button>,
+    mode_dropdown: gtk::DropDown,
+    brightness_dropdown: gtk::DropDown,
+    speed_dropdown: gtk::DropDown,
+    rainbow_switch: adw::SwitchRow,
     music_status_label: gtk::Label,
     music_start_button: gtk::Button,
     music_stop_button: gtk::Button,
@@ -201,6 +230,7 @@ impl SimpleComponent for AppModel {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
         let settings = settings::load();
         let syncing = Rc::new(Cell::new(false));
 
@@ -265,6 +295,80 @@ impl SimpleComponent for AppModel {
         let sender_restore = sender.clone();
         restore.connect_clicked(move |_| sender_restore.input(Msg::RestoreBaseline));
         overview.append(&restore);
+
+        let lighting_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        lighting_page.set_margin_top(24);
+        lighting_page.set_margin_bottom(24);
+        lighting_page.set_margin_start(24);
+        lighting_page.set_margin_end(24);
+        let lighting_title = gtk::Label::new(Some("Lighting"));
+        lighting_title.add_css_class("title-2");
+        lighting_title.set_xalign(0.0);
+        lighting_page.append(&lighting_title);
+
+        let mode_names: Vec<&str> = MODE_OPTIONS.iter().map(|(_, name)| *name).collect();
+        let mode_dropdown = gtk::DropDown::from_strings(&mode_names);
+        let brightness_dropdown = gtk::DropDown::from_strings(&["1", "2", "3", "4", "5"]);
+        let speed_dropdown = gtk::DropDown::from_strings(&["1", "2", "3", "4", "5"]);
+        let mode_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        mode_row.append(&gtk::Label::new(Some("Effect")));
+        mode_row.append(&mode_dropdown);
+        let brightness_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        brightness_row.append(&gtk::Label::new(Some("Brightness")));
+        brightness_row.append(&brightness_dropdown);
+        let speed_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        speed_row.append(&gtk::Label::new(Some("Speed")));
+        speed_row.append(&speed_dropdown);
+        let rainbow_switch = adw::SwitchRow::new();
+        rainbow_switch.set_title("Rainbow flag");
+        rainbow_switch.set_subtitle("Use the firmware rainbow renderer for the active effect");
+        lighting_page.append(&mode_row);
+        lighting_page.append(&brightness_row);
+        lighting_page.append(&speed_row);
+        lighting_page.append(&rainbow_switch);
+        {
+            let sender = sender.clone();
+            let syncing = syncing.clone();
+            mode_dropdown.connect_selected_notify(move |row| {
+                if syncing.get() {
+                    return;
+                }
+                let index = row.selected() as usize;
+                if let Some((mode, _)) = MODE_OPTIONS.get(index) {
+                    sender.input(Msg::SetMode(*mode));
+                }
+            });
+        }
+        {
+            let sender = sender.clone();
+            let syncing = syncing.clone();
+            brightness_dropdown.connect_selected_notify(move |row| {
+                if syncing.get() {
+                    return;
+                }
+                sender.input(Msg::SetBrightnessLevel(row.selected() as u8 + 1));
+            });
+        }
+        {
+            let sender = sender.clone();
+            let syncing = syncing.clone();
+            speed_dropdown.connect_selected_notify(move |row| {
+                if syncing.get() {
+                    return;
+                }
+                sender.input(Msg::SetSpeedLevel(row.selected() as u8 + 1));
+            });
+        }
+        {
+            let sender = sender.clone();
+            let syncing = syncing.clone();
+            rainbow_switch.connect_active_notify(move |row| {
+                if syncing.get() {
+                    return;
+                }
+                sender.input(Msg::SetRainbow(row.is_active()));
+            });
+        }
 
         let music_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
         music_page.set_margin_top(24);
@@ -399,38 +503,26 @@ impl SimpleComponent for AppModel {
             .build();
         logs_page.append(&log_scroll);
 
-        let stack = adw::ViewStack::new();
+        let stack = gtk::Stack::new();
         stack.set_vexpand(true);
-        stack.add_titled_with_icon(
-            &overview,
-            Some("overview"),
-            "Overview",
-            "input-keyboard-symbolic",
-        );
-        stack.add_titled_with_icon(
-            &music_page,
-            Some("music"),
-            "Music",
-            "audio-speakers-symbolic",
-        );
-        stack.add_titled_with_icon(
-            &settings_page,
-            Some("settings"),
-            "Settings",
-            "preferences-system-symbolic",
-        );
-        stack.add_titled_with_icon(
-            &logs_page,
-            Some("logs"),
-            "Logs",
-            "utilities-terminal-symbolic",
-        );
+        stack.add_titled(&overview, Some("overview"), "Overview");
+        stack.add_titled(&lighting_page, Some("lighting"), "Lighting");
+        stack.add_titled(&music_page, Some("music"), "Music");
+        stack.add_titled(&settings_page, Some("settings"), "Settings");
+        stack.add_titled(&logs_page, Some("logs"), "Logs");
 
-        let switcher = adw::ViewSwitcher::new();
-        switcher.set_stack(Some(&stack));
+        let sidebar = gtk::StackSidebar::new();
+        sidebar.set_stack(&stack);
+        sidebar.set_size_request(190, -1);
+        let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        body.append(&sidebar);
+        body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        body.append(&stack);
 
         let header = adw::HeaderBar::new();
-        header.set_title_widget(Some(&switcher));
+        let title = gtk::Label::new(Some("Kemove"));
+        title.add_css_class("title");
+        header.set_title_widget(Some(&title));
 
         let hide_button = gtk::Button::builder()
             .icon_name("window-minimize-symbolic")
@@ -456,7 +548,7 @@ impl SimpleComponent for AppModel {
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.append(&status_label);
-        content.append(&stack);
+        content.append(&body);
         let toolbar = adw::ToolbarView::new();
         toolbar.add_top_bar(&header);
         toolbar.set_content(Some(&content));
@@ -531,6 +623,10 @@ impl SimpleComponent for AppModel {
             busy_label,
             refresh_button,
             side_buttons,
+            mode_dropdown,
+            brightness_dropdown,
+            speed_dropdown,
+            rainbow_switch,
             music_status_label,
             music_start_button,
             music_stop_button,
@@ -610,6 +706,26 @@ impl SimpleComponent for AppModel {
                     self.set_status("No captured lighting baseline yet.", true);
                 }
             }
+            Msg::SetMode(mode) => {
+                self.run_task(sender, "Set lighting mode", move |profile| {
+                    device::apply_lighting(profile, Some(mode), None, None, None, None, None, None)
+                });
+            }
+            Msg::SetBrightnessLevel(value) => {
+                self.run_task(sender, "Set brightness", move |profile| {
+                    device::apply_lighting(profile, None, Some(value), None, None, None, None, None)
+                });
+            }
+            Msg::SetSpeedLevel(value) => {
+                self.run_task(sender, "Set speed", move |profile| {
+                    device::apply_lighting(profile, None, None, Some(value), None, None, None, None)
+                });
+            }
+            Msg::SetRainbow(value) => {
+                self.run_task(sender, "Set rainbow flag", move |profile| {
+                    device::apply_lighting(profile, None, None, None, Some(value), None, None, None)
+                });
+            }
             Msg::StartMusic => {
                 if self.music.is_some() {
                     self.music_status = "Music is already running.".to_owned();
@@ -625,8 +741,12 @@ impl SimpleComponent for AppModel {
                 let stop = Arc::new(AtomicBool::new(false));
                 let stop_thread = stop.clone();
                 let sender_thread = sender.clone();
+                let sender_playing = sender.clone();
                 let join = std::thread::spawn(move || {
-                    let result = music::run(Some(profile_key), design, palette, stop_thread);
+                    let result =
+                        music::run(Some(profile_key), design, palette, stop_thread, move || {
+                            let _ = sender_playing.input(Msg::MusicPlaying);
+                        });
                     let _ = sender_thread.input(Msg::MusicFinished(result));
                 });
                 self.music = Some(MusicSession { stop, join });
@@ -639,6 +759,10 @@ impl SimpleComponent for AppModel {
                 if was_running {
                     self.append_log("Music visualiser stopped");
                 }
+            }
+            Msg::MusicPlaying => {
+                self.music_status = "Music running.".to_owned();
+                self.append_log("Music visualiser playing");
             }
             Msg::MusicFinished(result) => {
                 let was_running = self.music.take().is_some();
@@ -797,6 +921,28 @@ impl SimpleComponent for AppModel {
         }
 
         widgets.syncing.set(true);
+        if let Some(state) = &self.state {
+            let mode_index = MODE_OPTIONS
+                .iter()
+                .position(|(mode, _)| *mode == state.lighting.mode)
+                .unwrap_or(0) as u32;
+            if widgets.mode_dropdown.selected() != mode_index {
+                widgets.mode_dropdown.set_selected(mode_index);
+            }
+            let brightness = state.lighting.brightness.unwrap_or(1).clamp(1, 5) as u32 - 1;
+            if widgets.brightness_dropdown.selected() != brightness {
+                widgets.brightness_dropdown.set_selected(brightness);
+            }
+            let speed = state.lighting.speed.unwrap_or(1).clamp(1, 5) as u32 - 1;
+            if widgets.speed_dropdown.selected() != speed {
+                widgets.speed_dropdown.set_selected(speed);
+            }
+            if widgets.rainbow_switch.is_active() != state.lighting.rainbow.unwrap_or(false) {
+                widgets
+                    .rainbow_switch
+                    .set_active(state.lighting.rainbow.unwrap_or(false));
+            }
+        }
         let startup_enabled = startup::is_enabled();
         if widgets.autostart_switch.is_active() != startup_enabled {
             widgets.autostart_switch.set_active(startup_enabled);

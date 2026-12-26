@@ -328,7 +328,7 @@ pub fn set_brightness(profile_key: Option<&str>, delta: i8) -> Result<DeviceStat
     } else {
         brightness.saturating_sub((-delta) as u8).max(1)
     };
-    let after = lighting::edit(&before, Some(value), None, None, None, None)?;
+    let after = lighting::edit(&before, None, Some(value), None, None, None, None, None)?;
     write_block(&dev, 0x04, &after)?;
     sleep(Duration::from_millis(100));
     drop(dev);
@@ -357,7 +357,16 @@ pub fn set_side(
         return Err(format!("{} has no side-light zone", profile.name));
     }
     let before = read_lighting_with_retry(&dev)?;
-    let after = lighting::edit(&before, None, None, Some(flag), Some(mode), Some(colour))?;
+    let after = lighting::edit(
+        &before,
+        None,
+        None,
+        None,
+        None,
+        Some(flag),
+        Some(mode),
+        Some(colour),
+    )?;
     write_block(&dev, 0x04, &after)?;
     sleep(Duration::from_millis(100));
     drop(dev);
@@ -376,6 +385,45 @@ pub fn set_side(
 }
 
 #[allow(dead_code)]
+pub fn apply_lighting(
+    profile_key: Option<&str>,
+    mode: Option<u8>,
+    brightness: Option<u8>,
+    speed: Option<u8>,
+    rainbow: Option<bool>,
+    side_flag: Option<u8>,
+    side_mode: Option<u8>,
+    side_colour: Option<u8>,
+) -> Result<DeviceState, String> {
+    let (_api, dev, profile, product, path) = open_selected_retry(profile_key)?;
+    let before = read_lighting_with_retry(&dev)?;
+    let after = lighting::edit(
+        &before,
+        mode,
+        brightness,
+        speed,
+        rainbow,
+        side_flag,
+        side_mode,
+        side_colour,
+    )?;
+    write_block(&dev, 0x04, &after)?;
+    sleep(Duration::from_millis(100));
+    drop(dev);
+    let (_api2, dev2, _, _, _) = open_selected_retry(profile_key)?;
+    let lighting_raw = read_lighting_with_retry(&dev2)?;
+    let lighting = lighting::parse(&lighting_raw)?;
+    let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    Ok(DeviceState {
+        profile,
+        product,
+        path,
+        lighting_raw,
+        lighting,
+        colour_raw,
+    })
+}
+
 pub fn read_keymap(profile_key: Option<&str>) -> Result<Vec<u8>, String> {
     let (_api, dev, _profile, _product, _path) = open_selected(profile_key)?;
     read_block(&dev, 0x03, KEYMAP_SIZE)

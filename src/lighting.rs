@@ -93,8 +93,10 @@ pub fn parse(body: &[u8]) -> Result<LightingState, String> {
 
 pub fn edit(
     body: &[u8],
+    mode: Option<u8>,
     brightness: Option<u8>,
     speed: Option<u8>,
+    rainbow: Option<bool>,
     side_flag: Option<u8>,
     side_mode: Option<u8>,
     side_colour: Option<u8>,
@@ -106,6 +108,9 @@ pub fn edit(
         ));
     }
     let mut out = body.to_vec();
+    if let Some(value) = mode {
+        out[MODE_OFFSET] = value;
+    }
     if let Some(value) = side_flag {
         if value > 1 {
             return Err(format!("side flag must be 0 or 1, got {value}"));
@@ -132,7 +137,10 @@ pub fn edit(
             }
             out[offset + 1] = (value << 4) | (out[offset + 1] & 0x0F);
         }
-    } else if brightness.is_some() || speed.is_some() {
+        if let Some(value) = rainbow {
+            out[offset + 1] = (out[offset + 1] & 0xF0) | if value { 0x07 } else { 0x00 };
+        }
+    } else if brightness.is_some() || speed.is_some() || rainbow.is_some() {
         return Err(format!("mode 0x{mode:02X} has no parameter slot"));
     }
     Ok(out)
@@ -167,7 +175,17 @@ mod tests {
 
     #[test]
     fn edits_side_and_brightness() {
-        let edited = edit(&fixture(), Some(3), None, Some(0), Some(1), Some(4)).unwrap();
+        let edited = edit(
+            &fixture(),
+            None,
+            Some(3),
+            None,
+            None,
+            Some(0),
+            Some(1),
+            Some(4),
+        )
+        .unwrap();
         assert_eq!(edited[0x48], 3);
         assert_eq!(edited[SIDE_FLAG_OFFSET], 0);
         assert_eq!(edited[SIDE_MODE_OFFSET], 1);
