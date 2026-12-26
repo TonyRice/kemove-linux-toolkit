@@ -25,22 +25,19 @@ Current native foundation:
 - top-bar tray indicator (`ksni`) and hide-to-tray behavior
 - persistent `~/.config/kemove/settings.json`
 
-Build and install:
+Automatic install and uninstall:
 
 ```bash
-sudo apt install build-essential pkg-config \
-  libgtk-4-dev libadwaita-1-dev libglib2.0-dev \
-  libwayland-dev libxkbcommon-dev libudev-dev libhidapi-dev
-cargo build --release
-install -Dm755 target/release/kemove ~/.local/bin/kemove
-mkdir -p ~/.local/share/applications
-sed "s|^Exec=.*|Exec=$HOME/.local/bin/kemove|" \
-  dist/kemove.desktop > ~/.local/share/applications/kemove.desktop
-./install_udev.sh
+./install.sh            # installs build deps if needed, builds, installs app + udev rule
+./uninstall.sh          # removes app, autostart, and udev rule; keeps settings
+./uninstall.sh --purge  # also removes ~/.config/kemove
 ```
 
-Run it with `~/.local/bin/kemove` or from the application menu. The
-**Settings → Start at login** switch installs `~/.config/systemd/user/kemove.service`
+The installer is for Ubuntu/Debian, Fedora, and Arch. It builds the release
+binary, installs `~/.local/bin/kemove` and the app-menu entry, and installs the
+KEMOVE udev rule via sudo. Replug the keyboard once after installation.
+
+The **Settings → Start at login** switch installs `~/.config/systemd/user/kemove.service`
 (or XDG autostart when systemd is unavailable). The Python CLIs remain the
 reference implementation and are still used for keymaps and the live music
 visualiser.
