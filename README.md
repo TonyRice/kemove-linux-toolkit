@@ -22,6 +22,8 @@ Current native foundation:
 - profile-based HID discovery for K61SE, K87-1980, and K87SE-1980
 - lighting editor: effect, brightness, speed, rainbow flag, K87 side-light
   controls, and captured lighting restore
+- Cairo keyboard preview with the real K61SE/K87 key geometry and a live
+  lighting-mode colour preview
 - native live music visualiser: system-audio capture, FFT, 18-band visualiser
   designs, palettes, and real-time `0x08` frame streaming
 - login-startup toggle using a systemd user service, with XDG autostart fallback

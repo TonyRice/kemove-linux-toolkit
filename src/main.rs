@@ -1,6 +1,8 @@
 mod app;
 mod audio;
 mod device;
+mod keyboard;
+mod layout;
 mod lighting;
 mod logging;
 mod music;

@@ -436,8 +436,9 @@ lighting/side-light controls, settings, login startup, tray, logs, and a native
 live music visualiser (PipeWire/Pulse monitor -> FFT -> 18-band frames ->
 `0x08` streaming).
 
-The Lighting page now has effect/brightness/speed/rainbow controls and the
-window uses a sidebar layout.
+The Lighting page now has effect/brightness/speed/rainbow controls, the window
+uses a sidebar layout, and the Overview page includes a Cairo-drawn keyboard
+preview using the vendor XML geometry.
 
 Still pending: native keymap/macro editors, full side-mode/colour mapping, and
 the 2.4G transport.

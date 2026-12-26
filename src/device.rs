@@ -11,6 +11,7 @@ use crate::lighting::{self, LightingState};
 
 pub const REPORT_ID: u8 = 0x06;
 pub const REPORT_LEN: usize = 520;
+#[allow(dead_code)]
 pub const KEYMAP_SIZE: usize = 504;
 
 #[derive(Clone, Copy, Debug)]
@@ -424,6 +425,7 @@ pub fn apply_lighting(
     })
 }
 
+#[allow(dead_code)]
 pub fn read_keymap(profile_key: Option<&str>) -> Result<Vec<u8>, String> {
     let (_api, dev, _profile, _product, _path) = open_selected(profile_key)?;
     read_block(&dev, 0x03, KEYMAP_SIZE)

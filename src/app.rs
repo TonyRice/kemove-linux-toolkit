@@ -1,4 +1,5 @@
 use crate::device::{self, DeviceState};
+use crate::keyboard::{self, KeyboardPreview};
 use crate::logging;
 use crate::music::{self, DESIGNS, PALETTES};
 use crate::settings::{self, Settings};
@@ -10,7 +11,7 @@ use relm4::adw::prelude::*;
 use relm4::gtk;
 use relm4::prelude::*;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -64,6 +65,8 @@ pub enum Msg {
 
 pub struct AppWidgets {
     device_label: gtk::Label,
+    keyboard_area: gtk::DrawingArea,
+    preview: Rc<RefCell<KeyboardPreview>>,
     lighting_label: gtk::Label,
     side_label: gtk::Label,
     status_label: gtk::Label,
@@ -239,6 +242,9 @@ impl SimpleComponent for AppModel {
         device_label.set_xalign(0.0);
         device_label.add_css_class("title-3");
 
+        let preview = Rc::new(RefCell::new(KeyboardPreview::default()));
+        let keyboard_area = keyboard::make_widget(preview.clone());
+
         let lighting_label = gtk::Label::new(Some("Lighting: —"));
         lighting_label.set_wrap(true);
         lighting_label.set_xalign(0.0);
@@ -264,6 +270,7 @@ impl SimpleComponent for AppModel {
         overview.append(&device_label);
         overview.append(&lighting_label);
         overview.append(&side_label);
+        overview.append(&keyboard_area);
 
         let brightness_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let dim = gtk::Button::with_label("Brightness −");
@@ -616,6 +623,8 @@ impl SimpleComponent for AppModel {
 
         let widgets = AppWidgets {
             device_label,
+            keyboard_area,
+            preview,
             lighting_label,
             side_label,
             status_label,
@@ -863,6 +872,13 @@ impl SimpleComponent for AppModel {
             widgets
                 .side_label
                 .set_text(&format!("Side strip: {}", state.lighting.side_describe()));
+            widgets.preview.borrow_mut().update(
+                Some(state.profile.key),
+                state.lighting.mode,
+                state.lighting.brightness,
+                state.lighting.rainbow,
+            );
+            widgets.keyboard_area.queue_draw();
             for button in &widgets.side_buttons {
                 button.set_sensitive(state.profile.side_light && self.music.is_none());
             }
@@ -870,6 +886,8 @@ impl SimpleComponent for AppModel {
             widgets.device_label.set_text("No keyboard detected");
             widgets.lighting_label.set_text("Lighting: —");
             widgets.side_label.set_text("Side strip: —");
+            widgets.preview.borrow_mut().update(None, 0, None, None);
+            widgets.keyboard_area.queue_draw();
             for button in &widgets.side_buttons {
                 button.set_sensitive(false);
             }
