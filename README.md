@@ -26,6 +26,7 @@ Current native foundation:
 - login-startup toggle using a systemd user service, with XDG autostart fallback
 - top-bar tray indicator (`ksni`) and hide-to-tray behavior
 - persistent `~/.config/kemove/settings.json`
+- persistent log at `~/.config/kemove/kemove.log`
 
 Automatic install and uninstall:
 

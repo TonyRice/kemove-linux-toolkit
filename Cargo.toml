@@ -7,6 +7,7 @@ readme = "README.md"
 
 [dependencies]
 anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 hidapi = "2.6.7"
 ksni = { version = "0.3", features = ["blocking", "ayatana"] }
 libpulse-binding = "2.30.1"

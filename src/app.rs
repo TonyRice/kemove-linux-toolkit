@@ -1,4 +1,5 @@
 use crate::device::{self, DeviceState};
+use crate::logging;
 use crate::music::{self, DESIGNS, PALETTES};
 use crate::settings::{self, Settings};
 use crate::startup;
@@ -88,7 +89,9 @@ impl AppModel {
     }
 
     fn append_log(&mut self, message: impl Into<String>) {
-        self.logs.push(message.into());
+        let message = message.into();
+        logging::info(&message);
+        self.logs.push(message);
         if self.logs.len() > 300 {
             let drop = self.logs.len() - 300;
             self.logs.drain(0..drop);
@@ -96,6 +99,10 @@ impl AppModel {
     }
 
     fn log_text(&self) -> String {
+        let file = logging::tail(400);
+        if !file.is_empty() {
+            return file;
+        }
         if self.logs.is_empty() {
             "No actions yet.\n".to_owned()
         } else {
@@ -355,6 +362,14 @@ impl SimpleComponent for AppModel {
         }
 
         let logs_page = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        let log_path_label = gtk::Label::new(Some(&format!(
+            "Log file: {}",
+            logging::log_path().display()
+        )));
+        log_path_label.set_xalign(0.0);
+        log_path_label.add_css_class("caption");
+        log_path_label.add_css_class("dim-label");
+        logs_page.append(&log_path_label);
         logs_page.set_margin_top(12);
         logs_page.set_margin_bottom(12);
         logs_page.set_margin_start(12);
@@ -550,6 +565,7 @@ impl SimpleComponent for AppModel {
                         self.set_status(format!("{label} complete."), false);
                     }
                     Err(err) => {
+                        logging::error(format!("{label} failed: {err}"));
                         self.append_log(format!("{label} failed: {err}"));
                         self.set_status(format!("{label} failed: {err}"), true);
                     }
@@ -595,10 +611,12 @@ impl SimpleComponent for AppModel {
                 });
                 self.music = Some(MusicSession { stop, join });
                 self.music_status = "Starting music…".to_owned();
+                logging::info("Music visualiser started");
                 self.append_log("Music visualiser started");
             }
             Msg::StopMusic => {
                 self.stop_music();
+                logging::info("Music visualiser stopped");
                 self.append_log("Music visualiser stopped");
             }
             Msg::MusicFinished(result) => {

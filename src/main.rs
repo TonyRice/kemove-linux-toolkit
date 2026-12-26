@@ -2,6 +2,7 @@ mod app;
 mod audio;
 mod device;
 mod lighting;
+mod logging;
 mod music;
 mod settings;
 mod startup;
@@ -11,11 +12,16 @@ use app::AppModel;
 use relm4::RelmApp;
 
 fn main() {
+    logging::init();
     let args: Vec<String> = std::env::args().collect();
 
     if args.iter().skip(1).any(|arg| arg == "--probe") {
         match device::read_state(None) {
             Ok(state) => {
+                logging::info(format!(
+                    "probe: {} — {} at {}",
+                    state.profile.name, state.product, state.path
+                ));
                 println!("{} — {}", state.profile.name, state.product);
                 println!("path: {}", state.path);
                 println!("lighting: {}", state.lighting.describe());
@@ -23,6 +29,7 @@ fn main() {
                 println!("colour records: {}", state.colour_raw.len() / 21);
             }
             Err(err) => {
+                logging::error(format!("probe failed: {err}"));
                 eprintln!("probe failed: {err}");
                 std::process::exit(1);
             }
