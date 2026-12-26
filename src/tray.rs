@@ -71,11 +71,12 @@ impl ksni::Tray for KemoveTray {
     }
 
     fn x_ayatana_label(&self) -> String {
-        self.status.label().to_owned()
+        // Icon-only indicator: no "KM on/off" text taking up panel space.
+        String::new()
     }
 
     fn x_ayatana_label_guide(&self) -> String {
-        "KM off".to_owned()
+        String::new()
     }
 
     fn tool_tip(&self) -> ToolTip {
