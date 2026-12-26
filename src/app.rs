@@ -537,6 +537,10 @@ impl SimpleComponent for AppModel {
     fn update(&mut self, msg: Self::Input, sender: ComponentSender<Self>) {
         match msg {
             Msg::Refresh => {
+                if self.music.is_some() {
+                    self.set_status("Stop music before refreshing keyboard state.", true);
+                    return;
+                }
                 if !self.busy {
                     self.run_task(sender, "Read keyboard state", |profile| {
                         device::read_state(profile)
@@ -544,8 +548,13 @@ impl SimpleComponent for AppModel {
                 }
             }
             Msg::Tick => {
-                if !self.busy && self.last_refresh.elapsed() >= Duration::from_secs(5) {
-                    self.run_task(sender, "Refresh", |profile| device::read_state(profile));
+                if self.music.is_none()
+                    && !self.busy
+                    && self.last_refresh.elapsed() >= Duration::from_secs(10)
+                {
+                    self.run_task(sender, "Auto refresh", |profile| {
+                        device::read_state(profile)
+                    });
                 }
             }
             Msg::WorkerResult(result, label) => {
@@ -556,10 +565,12 @@ impl SimpleComponent for AppModel {
                         if self.baseline.is_none() {
                             self.baseline = Some(state.lighting_raw.clone());
                         }
-                        self.append_log(format!(
-                            "{label}: {} ({})",
-                            state.profile.name, state.product
-                        ));
+                        if label != "Auto refresh" {
+                            self.append_log(format!(
+                                "{label}: {} ({})",
+                                state.profile.name, state.product
+                            ));
+                        }
                         self.state = Some(state);
                         self.update_tray();
                         self.set_status(format!("{label} complete."), false);
@@ -611,20 +622,23 @@ impl SimpleComponent for AppModel {
                 });
                 self.music = Some(MusicSession { stop, join });
                 self.music_status = "Starting music…".to_owned();
-                logging::info("Music visualiser started");
                 self.append_log("Music visualiser started");
             }
             Msg::StopMusic => {
+                let was_running = self.music.is_some();
                 self.stop_music();
-                logging::info("Music visualiser stopped");
-                self.append_log("Music visualiser stopped");
+                if was_running {
+                    self.append_log("Music visualiser stopped");
+                }
             }
             Msg::MusicFinished(result) => {
-                self.music = None;
+                let was_running = self.music.take().is_some();
                 match result {
                     Ok(()) => {
                         self.music_status = "Stopped.".to_owned();
-                        self.append_log("Music visualiser stopped");
+                        if was_running {
+                            self.append_log("Music visualiser stopped");
+                        }
                     }
                     Err(err) => {
                         self.music_status = format!("Stopped with error: {err}");
@@ -717,7 +731,7 @@ impl SimpleComponent for AppModel {
                 .side_label
                 .set_text(&format!("Side strip: {}", state.lighting.side_describe()));
             for button in &widgets.side_buttons {
-                button.set_sensitive(state.profile.side_light);
+                button.set_sensitive(state.profile.side_light && self.music.is_none());
             }
         } else {
             widgets.device_label.set_text("No keyboard detected");
@@ -752,7 +766,9 @@ impl SimpleComponent for AppModel {
         widgets
             .busy_label
             .set_text(if self.busy { "Working…" } else { "" });
-        widgets.refresh_button.set_sensitive(!self.busy);
+        widgets
+            .refresh_button
+            .set_sensitive(!self.busy && self.music.is_none());
 
         widgets.music_status_label.set_text(&self.music_status);
         let music_running = self.music.is_some();
