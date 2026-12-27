@@ -1,5 +1,6 @@
 use crate::device::{self, DeviceState};
 use crate::keyboard::{self, KeyboardPreview};
+use crate::keymap::{self, ActionChoice};
 use crate::logging;
 use crate::music::{self, DESIGNS, PALETTES};
 use crate::settings::{self, Settings};
@@ -45,6 +46,9 @@ pub enum Msg {
     Brightness(i8),
     SideColour(u8),
     RestoreBaseline,
+    SelectKey(usize),
+    ApplyKeyAction(usize),
+    RestoreKeymap,
     SetMode(u8),
     SetBrightnessLevel(u8),
     SetSpeedLevel(u8),
@@ -67,6 +71,10 @@ pub struct AppWidgets {
     device_label: gtk::Label,
     keyboard_area: gtk::DrawingArea,
     preview: Rc<RefCell<KeyboardPreview>>,
+    selected_label: gtk::Label,
+    action_dropdown: gtk::DropDown,
+    apply_key_button: gtk::Button,
+    restore_keymap_button: gtk::Button,
     lighting_label: gtk::Label,
     side_label: gtk::Label,
     status_label: gtk::Label,
@@ -109,6 +117,9 @@ pub struct AppModel {
     music_design: usize,
     music_palette: usize,
     music_status: String,
+    selected_key: Option<usize>,
+    actions: Vec<ActionChoice>,
+    keymap_baseline: Option<Vec<u8>>,
 }
 
 impl AppModel {
@@ -244,6 +255,49 @@ impl SimpleComponent for AppModel {
 
         let preview = Rc::new(RefCell::new(KeyboardPreview::default()));
         let keyboard_area = keyboard::make_widget(preview.clone());
+        let actions = keymap::common_actions();
+        let action_names: Vec<&str> = actions.iter().map(|action| action.label.as_str()).collect();
+        let selected_label = gtk::Label::new(Some("Select a key in the preview to remap it"));
+        selected_label.set_wrap(true);
+        selected_label.set_xalign(0.0);
+        let action_dropdown = gtk::DropDown::from_strings(&action_names);
+        let apply_key_button = gtk::Button::with_label("Apply key action");
+        apply_key_button.set_sensitive(false);
+        let restore_keymap_button = gtk::Button::with_label("Restore captured keymap");
+        let key_edit_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        key_edit_row.append(&action_dropdown);
+        key_edit_row.append(&apply_key_button);
+        key_edit_row.append(&restore_keymap_button);
+
+        {
+            let click = gtk::GestureClick::new();
+            let preview_click = preview.clone();
+            let sender_click = sender.clone();
+            click.connect_pressed(move |gesture, _n, x, y| {
+                let Some(area) = gesture.widget() else {
+                    return;
+                };
+                if let Some(index) =
+                    preview_click
+                        .borrow()
+                        .hit_test(x, y, area.width(), area.height())
+                {
+                    sender_click.input(Msg::SelectKey(index));
+                }
+            });
+            keyboard_area.add_controller(click);
+        }
+        {
+            let sender = sender.clone();
+            let dropdown = action_dropdown.clone();
+            apply_key_button.connect_clicked(move |_| {
+                sender.input(Msg::ApplyKeyAction(dropdown.selected() as usize));
+            });
+        }
+        {
+            let sender = sender.clone();
+            restore_keymap_button.connect_clicked(move |_| sender.input(Msg::RestoreKeymap));
+        }
 
         let lighting_label = gtk::Label::new(Some("Lighting: —"));
         lighting_label.set_wrap(true);
@@ -271,6 +325,8 @@ impl SimpleComponent for AppModel {
         overview.append(&lighting_label);
         overview.append(&side_label);
         overview.append(&keyboard_area);
+        overview.append(&selected_label);
+        overview.append(&key_edit_row);
 
         let brightness_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let dim = gtk::Button::with_label("Brightness −");
@@ -608,6 +664,9 @@ impl SimpleComponent for AppModel {
             music_design: 0,
             music_palette: 2,
             music_status: "Stopped.".to_owned(),
+            selected_key: None,
+            actions,
+            keymap_baseline: None,
         };
 
         if start_hidden {
@@ -625,6 +684,10 @@ impl SimpleComponent for AppModel {
             device_label,
             keyboard_area,
             preview,
+            selected_label,
+            action_dropdown,
+            apply_key_button,
+            restore_keymap_button,
             lighting_label,
             side_label,
             status_label,
@@ -680,6 +743,9 @@ impl SimpleComponent for AppModel {
                         if self.baseline.is_none() {
                             self.baseline = Some(state.lighting_raw.clone());
                         }
+                        if self.keymap_baseline.is_none() {
+                            self.keymap_baseline = Some(state.keymap_raw.clone());
+                        }
                         if label != "Auto refresh" {
                             self.append_log(format!(
                                 "{label}: {} ({})",
@@ -713,6 +779,34 @@ impl SimpleComponent for AppModel {
                     });
                 } else {
                     self.set_status("No captured lighting baseline yet.", true);
+                }
+            }
+            Msg::SelectKey(index) => {
+                self.selected_key = Some(index);
+                logging::info(format!("Selected key cell {index}"));
+            }
+            Msg::ApplyKeyAction(action_index) => {
+                let Some(index) = self.selected_key else {
+                    self.set_status("Select a key in the preview first.", true);
+                    return;
+                };
+                let Some(action) = self.actions.get(action_index).cloned() else {
+                    self.set_status("Unknown key action.", true);
+                    return;
+                };
+                let label = format!("Remap cell {index} to {}", action.label);
+                self.run_task(sender, "Remap key", move |profile| {
+                    device::set_keymap_cell(profile, index, action.code)
+                });
+                self.append_log(label);
+            }
+            Msg::RestoreKeymap => {
+                if let Some(baseline) = self.keymap_baseline.clone() {
+                    self.run_task(sender, "Restore captured keymap", move |profile| {
+                        device::write_keymap(profile, &baseline)
+                    });
+                } else {
+                    self.set_status("No captured keymap baseline yet.", true);
                 }
             }
             Msg::SetMode(mode) => {
@@ -878,16 +972,53 @@ impl SimpleComponent for AppModel {
                 state.lighting.brightness,
                 state.lighting.rainbow,
             );
+            widgets.preview.borrow_mut().set_selected(self.selected_key);
             widgets.keyboard_area.queue_draw();
+            if let Some(index) = self.selected_key {
+                let name = widgets.preview.borrow().key_label(index);
+                let current = state
+                    .keymap_raw
+                    .get(index * 4..index * 4 + 4)
+                    .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+                    .map(keymap::describe)
+                    .unwrap_or_else(|| "unavailable".to_owned());
+                widgets
+                    .selected_label
+                    .set_text(&format!("{} (cell {}) — {}", name, index, current));
+                if let Some(bytes) = state.keymap_raw.get(index * 4..index * 4 + 4) {
+                    if let Ok(code) = <[u8; 4]>::try_from(bytes) {
+                        if let Some(position) = self.actions.iter().position(|a| a.code == code) {
+                            if widgets.action_dropdown.selected() != position as u32 {
+                                widgets.action_dropdown.set_selected(position as u32);
+                            }
+                        }
+                    }
+                }
+                widgets.apply_key_button.set_sensitive(self.music.is_none());
+            } else {
+                widgets
+                    .selected_label
+                    .set_text("Select a key in the preview to remap it");
+                widgets.apply_key_button.set_sensitive(false);
+            }
             for button in &widgets.side_buttons {
                 button.set_sensitive(state.profile.side_light && self.music.is_none());
             }
+            widgets
+                .restore_keymap_button
+                .set_sensitive(self.keymap_baseline.is_some() && self.music.is_none());
         } else {
             widgets.device_label.set_text("No keyboard detected");
             widgets.lighting_label.set_text("Lighting: —");
             widgets.side_label.set_text("Side strip: —");
             widgets.preview.borrow_mut().update(None, 0, None, None);
+            widgets.preview.borrow_mut().set_selected(None);
             widgets.keyboard_area.queue_draw();
+            widgets
+                .selected_label
+                .set_text("Select a key in the preview to remap it");
+            widgets.apply_key_button.set_sensitive(false);
+            widgets.restore_keymap_button.set_sensitive(false);
             for button in &widgets.side_buttons {
                 button.set_sensitive(false);
             }

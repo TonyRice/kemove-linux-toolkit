@@ -16,6 +16,7 @@ pub struct KeyboardPreview {
     brightness: u8,
     rainbow: bool,
     layout: Option<Layout>,
+    selected: Option<usize>,
 }
 
 impl KeyboardPreview {
@@ -33,6 +34,38 @@ impl KeyboardPreview {
         self.mode = mode;
         self.brightness = brightness.unwrap_or(3);
         self.rainbow = rainbow.unwrap_or(false);
+    }
+
+    pub fn set_selected(&mut self, index: Option<usize>) {
+        self.selected = index;
+    }
+
+    pub fn key_label(&self, index: usize) -> String {
+        self.layout
+            .as_ref()
+            .and_then(|layout| layout.keys.iter().find(|key| key.index == index))
+            .map(|key| key.name.clone())
+            .unwrap_or_else(|| format!("key {index}"))
+    }
+
+    pub fn hit_test(&self, x: f64, y: f64, width: i32, height: i32) -> Option<usize> {
+        let layout = self.layout.as_ref()?;
+        let pad = 18.0;
+        let scale = ((width as f64 - 2.0 * pad) / layout.width as f64)
+            .min((height as f64 - 2.0 * pad) / layout.height as f64)
+            .max(0.01);
+        let ox = (width as f64 - layout.width as f64 * scale) / 2.0;
+        let oy = (height as f64 - layout.height as f64 * scale) / 2.0;
+        for key in layout.keys.iter().rev() {
+            let kx = ox + key.rect[0] as f64 * scale;
+            let ky = oy + key.rect[1] as f64 * scale;
+            let kw = key.rect[2] as f64 * scale;
+            let kh = key.rect[3] as f64 * scale;
+            if x >= kx && x <= kx + kw && y >= ky && y <= ky + kh {
+                return Some(key.index);
+            }
+        }
+        None
     }
 }
 
@@ -111,8 +144,14 @@ pub fn draw(preview: &KeyboardPreview, cr: &cairo::Context, width: i32, height: 
         rounded_rect(cr, x, y, kw, kh, 0.15 * kh);
         cr.set_source_rgba(r * level, g * level, b * level, 0.95);
         let _ = cr.fill_preserve();
-        cr.set_source_rgba(0.45, 0.50, 0.62, 0.55);
-        cr.set_line_width(1.0);
+        let selected = preview.selected == Some(key.index);
+        if selected {
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
+            cr.set_line_width(2.0);
+        } else {
+            cr.set_source_rgba(0.45, 0.50, 0.62, 0.55);
+            cr.set_line_width(1.0);
+        }
         let _ = cr.stroke();
 
         if kh > 13.0 && kw > 16.0 {

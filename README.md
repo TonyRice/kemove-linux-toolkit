@@ -24,6 +24,8 @@ Current native foundation:
   controls, and captured lighting restore
 - Cairo keyboard preview with the real K61SE/K87 key geometry and a live
   lighting-mode colour preview
+- click-to-select keymap editor: choose a key, pick an action, write with
+  readback, and restore the captured keymap baseline
 - native live music visualiser: system-audio capture, FFT, 18-band visualiser
   designs, palettes, and real-time `0x08` frame streaming
 - login-startup toggle using a systemd user service, with XDG autostart fallback

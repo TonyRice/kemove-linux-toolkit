@@ -440,7 +440,10 @@ The Lighting page now has effect/brightness/speed/rainbow controls, the window
 uses a sidebar layout, and the Overview page includes a Cairo-drawn keyboard
 preview using the vendor XML geometry.
 
-Still pending: native keymap/macro editors, full side-mode/colour mapping, and
+The Overview keyboard preview is clickable and drives a native keymap editor
+for common key/modifier/macro actions with readback and baseline restore.
+
+Still pending: macro authoring UI, full side-mode/colour mapping, profiles, and
 the 2.4G transport.
 
 ## 13. Next Action

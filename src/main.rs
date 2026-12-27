@@ -2,6 +2,7 @@ mod app;
 mod audio;
 mod device;
 mod keyboard;
+mod keymap;
 mod layout;
 mod lighting;
 mod logging;

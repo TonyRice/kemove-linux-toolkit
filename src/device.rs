@@ -11,7 +11,6 @@ use crate::lighting::{self, LightingState};
 
 pub const REPORT_ID: u8 = 0x06;
 pub const REPORT_LEN: usize = 520;
-#[allow(dead_code)]
 pub const KEYMAP_SIZE: usize = 504;
 
 #[derive(Clone, Copy, Debug)]
@@ -61,6 +60,7 @@ pub struct DeviceState {
     pub lighting_raw: Vec<u8>,
     pub lighting: LightingState,
     pub colour_raw: Vec<u8>,
+    pub keymap_raw: Vec<u8>,
 }
 
 fn path_prefix(path: &str) -> String {
@@ -278,6 +278,7 @@ fn read_state_once(profile_key: Option<&str>) -> Result<DeviceState, String> {
     let lighting_raw = read_block(&dev, 0x04, lighting::LIGHTING_SIZE)?;
     let lighting = lighting::parse(&lighting_raw)?;
     let colour_raw = read_block(&dev, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    let keymap_raw = read_block(&dev, 0x03, KEYMAP_SIZE)?;
     Ok(DeviceState {
         profile,
         product,
@@ -285,6 +286,7 @@ fn read_state_once(profile_key: Option<&str>) -> Result<DeviceState, String> {
         lighting_raw,
         lighting,
         colour_raw,
+        keymap_raw,
     })
 }
 
@@ -309,7 +311,9 @@ pub fn write_lighting(profile_key: Option<&str>, body: &[u8]) -> Result<DeviceSt
     let lighting_raw = read_lighting_with_retry(&dev2)?;
     let lighting = lighting::parse(&lighting_raw)?;
     let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    let keymap_raw = read_block(&dev2, 0x03, KEYMAP_SIZE).unwrap_or_default();
     Ok(DeviceState {
+        keymap_raw,
         profile: profile2,
         product: product2,
         path: path2,
@@ -337,6 +341,7 @@ pub fn set_brightness(profile_key: Option<&str>, delta: i8) -> Result<DeviceStat
     let lighting_raw = read_lighting_with_retry(&dev2)?;
     let lighting = lighting::parse(&lighting_raw)?;
     let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    let keymap_raw = read_block(&dev2, 0x03, KEYMAP_SIZE).unwrap_or_default();
     Ok(DeviceState {
         profile,
         product,
@@ -344,6 +349,7 @@ pub fn set_brightness(profile_key: Option<&str>, delta: i8) -> Result<DeviceStat
         lighting_raw,
         lighting,
         colour_raw,
+        keymap_raw,
     })
 }
 
@@ -375,6 +381,7 @@ pub fn set_side(
     let lighting_raw = read_lighting_with_retry(&dev2)?;
     let lighting = lighting::parse(&lighting_raw)?;
     let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    let keymap_raw = read_block(&dev2, 0x03, KEYMAP_SIZE).unwrap_or_default();
     Ok(DeviceState {
         profile,
         product,
@@ -382,6 +389,7 @@ pub fn set_side(
         lighting_raw,
         lighting,
         colour_raw,
+        keymap_raw,
     })
 }
 
@@ -415,6 +423,7 @@ pub fn apply_lighting(
     let lighting_raw = read_lighting_with_retry(&dev2)?;
     let lighting = lighting::parse(&lighting_raw)?;
     let colour_raw = read_block(&dev2, 0x0A, lighting::COLOUR_SIZE).unwrap_or_default();
+    let keymap_raw = read_block(&dev2, 0x03, KEYMAP_SIZE).unwrap_or_default();
     Ok(DeviceState {
         profile,
         product,
@@ -422,7 +431,37 @@ pub fn apply_lighting(
         lighting_raw,
         lighting,
         colour_raw,
+        keymap_raw,
     })
+}
+
+pub fn write_keymap(profile_key: Option<&str>, body: &[u8]) -> Result<DeviceState, String> {
+    if body.len() != KEYMAP_SIZE {
+        return Err(format!("keymap body must be {KEYMAP_SIZE} bytes"));
+    }
+    let (_api, dev, _profile, _product, _path) = open_selected_retry(profile_key)?;
+    write_block(&dev, 0x03, body)?;
+    sleep(Duration::from_millis(100));
+    drop(dev);
+    read_state(profile_key)
+}
+
+pub fn set_keymap_cell(
+    profile_key: Option<&str>,
+    index: usize,
+    code: [u8; 4],
+) -> Result<DeviceState, String> {
+    let (_api, dev, _profile, _product, _path) = open_selected_retry(profile_key)?;
+    let mut body = read_block(&dev, 0x03, KEYMAP_SIZE)?;
+    let offset = index * 4;
+    if offset + 4 > body.len() {
+        return Err(format!("key index {index} is outside the keymap"));
+    }
+    body[offset..offset + 4].copy_from_slice(&code);
+    write_block(&dev, 0x03, &body)?;
+    sleep(Duration::from_millis(100));
+    drop(dev);
+    read_state(profile_key)
 }
 
 #[allow(dead_code)]

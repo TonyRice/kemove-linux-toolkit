@@ -5,6 +5,7 @@ use roxmltree::Document;
 #[derive(Clone, Debug)]
 #[allow(dead_code)]
 pub struct Key {
+    pub index: usize,
     pub name: String,
     pub desc: String,
     pub code: u32,
@@ -73,7 +74,11 @@ pub fn load(profile_key: &str) -> Option<Layout> {
         let Ok(h) = node.attribute("rect_height").unwrap_or("0").parse::<f32>() else {
             continue;
         };
+        let Ok(index) = node.attribute("key_index").unwrap_or("0").parse::<usize>() else {
+            continue;
+        };
         keys.push(Key {
+            index,
             name: name.to_owned(),
             desc: node.attribute("desc").unwrap_or(name).to_owned(),
             code: node
