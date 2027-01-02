@@ -90,8 +90,8 @@ pub struct AppWidgets {
     music_status_label: gtk::Label,
     music_start_button: gtk::Button,
     music_stop_button: gtk::Button,
-    music_design_dropdown: gtk::DropDown,
-    music_palette_dropdown: gtk::DropDown,
+    music_design_buttons: Vec<(usize, gtk::Button)>,
+    music_palette_buttons: Vec<(usize, gtk::Button)>,
     autostart_switch: adw::SwitchRow,
     start_minimized_switch: adw::SwitchRow,
     syncing: Rc<Cell<bool>>,
@@ -340,6 +340,7 @@ impl SimpleComponent for AppModel {
 
         let preview = Rc::new(RefCell::new(KeyboardPreview::default()));
         let keyboard_area = keyboard::make_widget(preview.clone());
+        keyboard::start_animation(preview.clone(), keyboard_area.clone());
         let actions = keymap::common_actions();
         let action_names: Vec<&str> = actions.iter().map(|action| action.label.as_str()).collect();
         let selected_label = gtk::Label::new(Some("Select a key in the preview to remap it"));
@@ -532,16 +533,32 @@ impl SimpleComponent for AppModel {
         music_status_label.set_wrap(true);
         music_status_label.set_xalign(0.0);
 
-        let design_names: Vec<&str> = DESIGNS.iter().map(|(name, _)| *name).collect();
-        let palette_names: Vec<&str> = PALETTES.iter().map(|(name, _)| *name).collect();
-        let music_design_dropdown = gtk::DropDown::from_strings(&design_names);
-        let music_palette_dropdown = gtk::DropDown::from_strings(&palette_names);
-        let design_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        design_row.append(&gtk::Label::new(Some("Design")));
-        design_row.append(&music_design_dropdown);
-        let palette_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        palette_row.append(&gtk::Label::new(Some("Palette")));
-        palette_row.append(&music_palette_dropdown);
+        let design_grid = gtk::Grid::new();
+        design_grid.set_column_spacing(8);
+        design_grid.set_row_spacing(8);
+        design_grid.set_column_homogeneous(true);
+        let mut music_design_buttons = Vec::new();
+        for (index, (name, _)) in DESIGNS.iter().enumerate() {
+            let button = gtk::Button::with_label(name);
+            button.add_css_class("effect-tile");
+            let sender = sender.clone();
+            button.connect_clicked(move |_| sender.input(Msg::SetMusicDesign(index)));
+            design_grid.attach(&button, (index % 3) as i32, (index / 3) as i32, 1, 1);
+            music_design_buttons.push((index, button));
+        }
+        let palette_grid = gtk::Grid::new();
+        palette_grid.set_column_spacing(8);
+        palette_grid.set_row_spacing(8);
+        palette_grid.set_column_homogeneous(true);
+        let mut music_palette_buttons = Vec::new();
+        for (index, (name, _)) in PALETTES.iter().enumerate() {
+            let button = gtk::Button::with_label(name);
+            button.add_css_class("effect-tile");
+            let sender = sender.clone();
+            button.connect_clicked(move |_| sender.input(Msg::SetMusicPalette(index)));
+            palette_grid.attach(&button, (index % 2) as i32, (index / 2) as i32, 1, 1);
+            music_palette_buttons.push((index, button));
+        }
 
         let music_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let music_start_button = gtk::Button::with_label("Start music");
@@ -552,8 +569,10 @@ impl SimpleComponent for AppModel {
 
         music_page.append(&music_title);
         music_page.append(&music_body);
-        music_page.append(&design_row);
-        music_page.append(&palette_row);
+        music_page.append(&gtk::Label::new(Some("Design")));
+        music_page.append(&design_grid);
+        music_page.append(&gtk::Label::new(Some("Palette")));
+        music_page.append(&palette_grid);
         music_page.append(&music_buttons);
         music_page.append(&music_status_label);
         {
@@ -563,18 +582,6 @@ impl SimpleComponent for AppModel {
         {
             let sender = sender.clone();
             music_stop_button.connect_clicked(move |_| sender.input(Msg::StopMusic));
-        }
-        {
-            let sender = sender.clone();
-            music_design_dropdown.connect_selected_notify(move |row| {
-                sender.input(Msg::SetMusicDesign(row.selected() as usize));
-            });
-        }
-        {
-            let sender = sender.clone();
-            music_palette_dropdown.connect_selected_notify(move |row| {
-                sender.input(Msg::SetMusicPalette(row.selected() as usize));
-            });
         }
         let settings_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
         settings_page.set_margin_top(24);
@@ -817,8 +824,8 @@ impl SimpleComponent for AppModel {
             music_status_label,
             music_start_button,
             music_stop_button,
-            music_design_dropdown,
-            music_palette_dropdown,
+            music_design_buttons,
+            music_palette_buttons,
             autostart_switch,
             start_minimized_switch,
             syncing,
@@ -1185,15 +1192,19 @@ impl SimpleComponent for AppModel {
             .music_start_button
             .set_sensitive(!music_running && self.state.is_some());
         widgets.music_stop_button.set_sensitive(music_running);
-        if widgets.music_design_dropdown.selected() != self.music_design as u32 {
-            widgets
-                .music_design_dropdown
-                .set_selected(self.music_design as u32);
+        for (index, button) in &widgets.music_design_buttons {
+            if *index == self.music_design {
+                button.add_css_class("active");
+            } else {
+                button.remove_css_class("active");
+            }
         }
-        if widgets.music_palette_dropdown.selected() != self.music_palette as u32 {
-            widgets
-                .music_palette_dropdown
-                .set_selected(self.music_palette as u32);
+        for (index, button) in &widgets.music_palette_buttons {
+            if *index == self.music_palette {
+                button.add_css_class("active");
+            } else {
+                button.remove_css_class("active");
+            }
         }
 
         widgets.syncing.set(true);

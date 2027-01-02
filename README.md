@@ -14,11 +14,11 @@ wrapper.
 
 ## Features
 
-- **Lighting** — choose effects, brightness, speed, and the rainbow flag
+- **Lighting** — effect tile grid, brightness, speed, and the rainbow flag
 - **Side light** — K87 side-strip controls
 - **Key remapping** — click a key in the keyboard preview and choose its action
 - **Music visualiser** — drive the keyboard from the system speaker mix, with
-  multiple designs and palettes
+  design and palette tiles
 - **Profiles and restore** — keep a captured baseline for lighting and keymap
   rollback
 - **Desktop integration** — tray icon, hide-to-tray, app menu entry, and

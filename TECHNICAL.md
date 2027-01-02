@@ -30,7 +30,7 @@ The native app is a Relm4 + libadwaita application modeled after the local
 | `src/lighting.rs` | 128-byte lighting block parsing/editing |
 | `src/keymap.rs` | Keymap action encoding, decoding, common remap targets |
 | `src/layout.rs` | Vendor XML keyboard-layout parser (embedded layouts) |
-| `src/keyboard.rs` | Cairo keyboard preview and hit testing |
+| `src/keyboard.rs` | Animated Cairo keyboard preview and hit testing |
 | `src/audio.rs` | PipeWire/PulseAudio monitor capture and FFT bands |
 | `src/music.rs` | Music frame rendering and real-time `0x08` streaming |
 | `src/logging.rs` | Persistent application log |

@@ -17,6 +17,7 @@ pub struct KeyboardPreview {
     rainbow: bool,
     layout: Option<Layout>,
     selected: Option<usize>,
+    phase: f64,
 }
 
 impl KeyboardPreview {
@@ -38,6 +39,10 @@ impl KeyboardPreview {
 
     pub fn set_selected(&mut self, index: Option<usize>) {
         self.selected = index;
+    }
+
+    fn advance(&mut self, dt: f64) {
+        self.phase = (self.phase + dt) % 1000.0;
     }
 
     pub fn key_label(&self, index: usize) -> String {
@@ -129,7 +134,12 @@ pub fn draw(preview: &KeyboardPreview, cr: &cairo::Context, width: i32, height: 
         .max(0.01);
     let ox = (w - layout.width as f64 * scale) / 2.0;
     let oy = (h - layout.height as f64 * scale) / 2.0;
-    let level = (preview.brightness as f64 / 5.0).clamp(0.15, 1.0);
+    let pulse = if preview.mode == 2 {
+        0.82 + 0.18 * (preview.phase * std::f64::consts::TAU).sin()
+    } else {
+        1.0
+    };
+    let level = (preview.brightness as f64 / 5.0).clamp(0.15, 1.0) * pulse;
 
     for key in &layout.keys {
         let x = ox + key.rect[0] as f64 * scale;
@@ -195,4 +205,12 @@ pub fn make_widget(preview: Rc<RefCell<KeyboardPreview>>) -> gtk::DrawingArea {
         draw(&preview, cr, width, height);
     });
     area
+}
+
+pub fn start_animation(preview: Rc<RefCell<KeyboardPreview>>, area: gtk::DrawingArea) {
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(80), move || {
+        preview.borrow_mut().advance(0.08);
+        area.queue_draw();
+        gtk::glib::ControlFlow::Continue
+    });
 }
