@@ -107,8 +107,14 @@ fn rainbow(t: f64) -> (f64, f64, f64) {
 
 pub fn draw(preview: &KeyboardPreview, cr: &cairo::Context, width: i32, height: i32) {
     let (w, h) = (width as f64, height as f64);
-    cr.set_source_rgb(0.075, 0.085, 0.11);
+    cr.set_source_rgb(0.045, 0.050, 0.065);
     let _ = cr.paint();
+    rounded_rect(cr, 4.0, 4.0, (w - 8.0).max(0.0), (h - 8.0).max(0.0), 16.0);
+    cr.set_source_rgba(0.070, 0.080, 0.105, 1.0);
+    let _ = cr.fill_preserve();
+    cr.set_source_rgba(0.16, 0.20, 0.27, 0.9);
+    cr.set_line_width(1.0);
+    let _ = cr.stroke();
     let Some(layout) = &preview.layout else {
         cr.set_source_rgb(0.65, 0.69, 0.78);
         cr.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
@@ -141,10 +147,15 @@ pub fn draw(preview: &KeyboardPreview, cr: &cairo::Context, width: i32, height: 
         } else {
             (0.95, 0.52, 0.18)
         };
+        let selected = preview.selected == Some(key.index);
+        if selected {
+            rounded_rect(cr, x - 2.0, y - 2.0, kw + 4.0, kh + 4.0, 0.18 * kh);
+            cr.set_source_rgba(0.2, 0.88, 0.48, 0.35);
+            let _ = cr.fill();
+        }
         rounded_rect(cr, x, y, kw, kh, 0.15 * kh);
         cr.set_source_rgba(r * level, g * level, b * level, 0.95);
         let _ = cr.fill_preserve();
-        let selected = preview.selected == Some(key.index);
         if selected {
             cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
             cr.set_line_width(2.0);

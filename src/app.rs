@@ -83,7 +83,7 @@ pub struct AppWidgets {
     busy_label: gtk::Label,
     refresh_button: gtk::Button,
     side_buttons: Vec<gtk::Button>,
-    mode_dropdown: gtk::DropDown,
+    effect_buttons: Vec<(u8, gtk::Button)>,
     brightness_dropdown: gtk::DropDown,
     speed_dropdown: gtk::DropDown,
     rainbow_switch: adw::SwitchRow,
@@ -278,6 +278,22 @@ window, .background {
     background-color: #251a1a;
     color: #ff7b7b;
 }
+.effect-tile {
+    background-color: #12151b;
+    border: 1px solid #242b38;
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: #dbe4ee;
+    font-weight: 600;
+}
+.effect-tile:hover {
+    background-color: #18202a;
+}
+.effect-tile.active {
+    background-color: #153d2a;
+    border-color: #35e07a;
+    color: #35e07a;
+}
 .error { color: #ff7b7b; }
 .success { color: #35e07a; }
 "#;
@@ -434,17 +450,26 @@ impl SimpleComponent for AppModel {
         lighting_page.set_margin_start(24);
         lighting_page.set_margin_end(24);
         let lighting_title = gtk::Label::new(Some("Lighting"));
-        lighting_title.add_css_class("title-2");
+        lighting_title.add_css_class("section-title");
         lighting_title.set_xalign(0.0);
         lighting_page.append(&lighting_title);
 
-        let mode_names: Vec<&str> = MODE_OPTIONS.iter().map(|(_, name)| *name).collect();
-        let mode_dropdown = gtk::DropDown::from_strings(&mode_names);
+        let effect_grid = gtk::Grid::new();
+        effect_grid.set_column_spacing(8);
+        effect_grid.set_row_spacing(8);
+        effect_grid.set_column_homogeneous(true);
+        let mut effect_buttons = Vec::new();
+        for (index, (mode, name)) in MODE_OPTIONS.iter().enumerate() {
+            let button = gtk::Button::with_label(name);
+            button.add_css_class("effect-tile");
+            let sender = sender.clone();
+            let mode = *mode;
+            button.connect_clicked(move |_| sender.input(Msg::SetMode(mode)));
+            effect_grid.attach(&button, (index % 2) as i32, (index / 2) as i32, 1, 1);
+            effect_buttons.push((mode, button));
+        }
         let brightness_dropdown = gtk::DropDown::from_strings(&["1", "2", "3", "4", "5"]);
         let speed_dropdown = gtk::DropDown::from_strings(&["1", "2", "3", "4", "5"]);
-        let mode_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        mode_row.append(&gtk::Label::new(Some("Effect")));
-        mode_row.append(&mode_dropdown);
         let brightness_row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         brightness_row.append(&gtk::Label::new(Some("Brightness")));
         brightness_row.append(&brightness_dropdown);
@@ -454,23 +479,10 @@ impl SimpleComponent for AppModel {
         let rainbow_switch = adw::SwitchRow::new();
         rainbow_switch.set_title("Rainbow flag");
         rainbow_switch.set_subtitle("Use the firmware rainbow renderer for the active effect");
-        lighting_page.append(&mode_row);
+        lighting_page.append(&effect_grid);
         lighting_page.append(&brightness_row);
         lighting_page.append(&speed_row);
         lighting_page.append(&rainbow_switch);
-        {
-            let sender = sender.clone();
-            let syncing = syncing.clone();
-            mode_dropdown.connect_selected_notify(move |row| {
-                if syncing.get() {
-                    return;
-                }
-                let index = row.selected() as usize;
-                if let Some((mode, _)) = MODE_OPTIONS.get(index) {
-                    sender.input(Msg::SetMode(*mode));
-                }
-            });
-        }
         {
             let sender = sender.clone();
             let syncing = syncing.clone();
@@ -508,7 +520,7 @@ impl SimpleComponent for AppModel {
         music_page.set_margin_start(24);
         music_page.set_margin_end(24);
         let music_title = gtk::Label::new(Some("Live music visualiser"));
-        music_title.add_css_class("title-2");
+        music_title.add_css_class("section-title");
         music_title.set_xalign(0.0);
         let music_body = gtk::Label::new(Some(
             "Captures the system speaker mix and streams real-time colour frames to the keyboard.\
@@ -570,7 +582,7 @@ impl SimpleComponent for AppModel {
         settings_page.set_margin_start(24);
         settings_page.set_margin_end(24);
         let settings_title = gtk::Label::new(Some("Startup"));
-        settings_title.add_css_class("title-2");
+        settings_title.add_css_class("section-title");
         settings_title.set_xalign(0.0);
         settings_page.append(&settings_title);
 
@@ -798,7 +810,7 @@ impl SimpleComponent for AppModel {
             busy_label,
             refresh_button,
             side_buttons,
-            mode_dropdown,
+            effect_buttons,
             brightness_dropdown,
             speed_dropdown,
             rainbow_switch,
@@ -1186,12 +1198,12 @@ impl SimpleComponent for AppModel {
 
         widgets.syncing.set(true);
         if let Some(state) = &self.state {
-            let mode_index = MODE_OPTIONS
-                .iter()
-                .position(|(mode, _)| *mode == state.lighting.mode)
-                .unwrap_or(0) as u32;
-            if widgets.mode_dropdown.selected() != mode_index {
-                widgets.mode_dropdown.set_selected(mode_index);
+            for (mode, button) in &widgets.effect_buttons {
+                if *mode == state.lighting.mode {
+                    button.add_css_class("active");
+                } else {
+                    button.remove_css_class("active");
+                }
             }
             let brightness = state.lighting.brightness.unwrap_or(1).clamp(1, 5) as u32 - 1;
             if widgets.brightness_dropdown.selected() != brightness {
