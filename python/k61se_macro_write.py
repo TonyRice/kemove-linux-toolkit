@@ -45,7 +45,7 @@ import k61se_macro as km
 
 MACRO_OP = 0x05
 MACRO_SIZE = 0x1000
-DEFAULT_SAVE_DIR = Path(__file__).resolve().parent / "captures" / "macro-write"
+DEFAULT_SAVE_DIR = Path(__file__).resolve().parent.parent / "evidence" / "captures" / "macro-write"
 DEFAULT_DELAY = 20
 DEFAULT_TAP_DELAY = 4
 MAX_NAME_CHARS = 30

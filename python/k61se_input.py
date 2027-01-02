@@ -47,7 +47,7 @@ from pathlib import Path
 
 VENDOR_ID = "258A"
 PRODUCT_ID = "010C"
-KEYMAP_XML = Path(__file__).resolve().parent / "app" / "K61SE-keyboard.xml"
+KEYMAP_XML = Path(__file__).resolve().parent.parent / "app" / "K61SE-keyboard.xml"
 KEYBOARD_DESCRIPTOR_PREFIX = bytes.fromhex("05010906A101")
 
 

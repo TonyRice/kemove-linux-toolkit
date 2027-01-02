@@ -5,7 +5,7 @@ with `research/dump_lighting.py --save app_<effect>_rainbow` / `app_<effect>_col
 Device-free; re-run any time with
 
 ```bash
-python3 research/review_dumps.py --records          # pairs app_*_rainbow / app_*_colour
+python3 python/research/review_dumps.py --records          # pairs app_*_rainbow / app_*_colour
 ```
 
 ## What the walk shows
@@ -68,7 +68,7 @@ audit wrote `0x15/0x16/0x17` — solid's record — while each effect was live, 
 coloured solid every time and left the effect under test black.
 
 **Confirmed on the panel 2026-10-19 (evening).** The user ran
-`python3 k61se_gui.py --effect-colour MODE red` with the vendor app closed:
+`python3 python/k61se_gui.py --effect-colour MODE red` with the vendor app closed:
 `0x03` stayed rainbow (the control), and **every other effect drew the red**.
 The corrected bulk `--audit` the same afternoon reproduced it exactly — **12 of
 15 both renderings, 3 flag-ignored, 0 dark** (`docs/research/colour_mode_audit.md`). The

@@ -205,27 +205,27 @@ produce a different palette, not necessarily the intended colours.
 The probe does not open the device:
 
 ```bash
-python3 -m kemove.probe
-python3 -m kemove.probe --json
-python3 -m kemove.probe --all
+PYTHONPATH=python python3 -m kemove.probe
+PYTHONPATH=python python3 -m kemove.probe --json
+PYTHONPATH=python python3 -m kemove.probe --all
 ```
 
 The keymap and macro tools now auto-detect one connected keyboard, and accept
 an explicit profile when more than one is attached:
 
 ```bash
-python3 kemove_keymap.py --read
-python3 kemove_keymap.py --profile k87-1980 --read
-python3 k61se_macro.py --probe --profile k87-1980
-python3 kemove_keymap.py --profile k87-1980 \
+python3 python/kemove_keymap.py --read
+python3 python/kemove_keymap.py --profile k87-1980 --read
+python3 python/k61se_macro.py --probe --profile k87-1980
+python3 python/kemove_keymap.py --profile k87-1980 \
   --base-file evidence/captures/k87-probe/keymap.bin --set A=B --dry-run
 ```
 
 To verify the wired protocol and measure the blocks:
 
 ```bash
-python3 -m kemove.probe --read-keymap
-python3 -m kemove.probe --read-all --save-dir evidence/captures/k87-probe
+PYTHONPATH=python python3 -m kemove.probe --read-keymap
+PYTHONPATH=python python3 -m kemove.probe --read-all --save-dir evidence/captures/k87-probe
 ```
 
 `--read-keymap` sets the read bit (`0x83`); `--read-lighting` uses `0x84` and
@@ -263,7 +263,7 @@ round-trip tests are complete; dry-run keymap edits are allowed.
 
 `k61se_snapshot.py` now selects a profile for capture/restore and records the
 profile in new manifests. Restore of provisional profiles is gated behind
-`--force`. `python3 -m kemove.lighting_cli` provides profile-aware read-only
+`--force`. `PYTHONPATH=python python3 -m kemove.lighting_cli` provides profile-aware read-only
 lighting/colour inspection and offline decoding; the old lighting/power writers
 still use the K61SE path until their write guards are wired.
 

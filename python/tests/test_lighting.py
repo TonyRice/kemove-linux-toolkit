@@ -16,7 +16,7 @@ from kemove.lighting import (
     validate_lighting,
 )
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 K87_DIR = ROOT / "evidence" / "captures" / "k87-probe"
 K61_DIR = ROOT / "evidence" / "captures" / "golden-reset"
 

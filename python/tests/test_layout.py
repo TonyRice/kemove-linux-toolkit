@@ -6,7 +6,7 @@ from pathlib import Path
 
 from kemove.layout import load_compat, load_layout, normalize_xml
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 K61 = ROOT / "app" / "K61SE-keyboard.xml"
 K87 = ROOT / "app" / "layouts" / "K87-1980-keyboard.xml"
 

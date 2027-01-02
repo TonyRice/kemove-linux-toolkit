@@ -533,7 +533,7 @@ The later Fn+Tab snapshot in `evidence/captures/golden-reset/` supersedes the ap
 readback as the canonical reset baseline: it has Fn at cell 83 and the
 duplicate `\` at reserved cell 75. Its raw layer-0 body is saved as
 `evidence/captures/keymap-reset.bin`. Use
-`python3 kemove_keymap.py --restore-stock --yes` to put that body back, with
+`python3 python/kemove_keymap.py --restore-stock --yes` to put that body back, with
 the pre/post evidence described in the `kemove_keymap.py` tool section (§7).
 
 ### Keymap (`0x03` / `0x83`)
@@ -631,9 +631,9 @@ being tested.
 `k61se_macro.py` is the hardware check. It has no write path:
 
 ```bash
-python3 k61se_macro.py --probe
-python3 k61se_macro.py --probe --layers 0,1,2,3 --macro-size 4096 --save
-python3 k61se_macro.py --echo-test
+python3 python/k61se_macro.py --probe
+python3 python/k61se_macro.py --probe --layers 0,1,2,3 --macro-size 4096 --save
+python3 python/k61se_macro.py --echo-test
 ```
 
 If a probe returns all zeros, run `--echo-test`: it fills the read request
@@ -651,8 +651,8 @@ reads, but the app competes for report 6.
 Offline decoding of an existing dump needs no keyboard:
 
 ```bash
-python3 k61se_macro.py --decode-keymap evidence/captures/macro-probe/keymap-layer0.bin
-python3 k61se_macro.py --decode-macros evidence/captures/macro-probe/macros-512.bin
+python3 python/k61se_macro.py --decode-keymap evidence/captures/macro-probe/keymap-layer0.bin
+python3 python/k61se_macro.py --decode-macros evidence/captures/macro-probe/macros-512.bin
 ```
 
 Expected signs that `0x83` really is the keymap: cell 1 is
@@ -669,8 +669,8 @@ with `0x85`, and compares the bodies. It does **not** bind the macro to a key
 and does not touch the keymap.
 
 ```bash
-python3 k61se_macro_write.py --name test1 --text abc --dry-run
-python3 k61se_macro_write.py --name test1 --text abc --yes
+python3 python/k61se_macro_write.py --name test1 --text abc --dry-run
+python3 python/k61se_macro_write.py --name test1 --text abc --yes
 ```
 
 The body layout is:
@@ -699,9 +699,9 @@ choice; `macro:0` is the first macro even though the decoder labels it
 “Macro 1”:
 
 ```bash
-python3 kemove_keymap.py --set 'Menu=macro:0' --yes
+python3 python/kemove_keymap.py --set 'Menu=macro:0' --yes
 # press Menu in a text editor: it should type "abc"
-python3 kemove_keymap.py --set 'Menu=Menu' --yes
+python3 python/kemove_keymap.py --set 'Menu=Menu' --yes
 ```
 
 The keymap cell becomes `03 01 01 00` (type 3, mode 1, count 1, index 0).
@@ -791,16 +791,16 @@ test bench runs unprivileged. `research/dump_lighting.py` still wants `sudo` for
 ### `research/dump_lighting.py` — universal read-only reader
 
 ```bash
-sudo python3 research/dump_lighting.py --manual             # RECOMMENDED: you name each theme
-sudo python3 research/dump_lighting.py                      # lighting + colour
-sudo python3 research/dump_lighting.py lighting             # just the 128-byte block
-sudo python3 research/dump_lighting.py --save green         # label a one-off save
-sudo python3 research/dump_lighting.py --op 0x02 --sub 1 --size 6
-sudo python3 research/dump_lighting.py --sweep              # compact content browser 0x00..0x1F
-sudo python3 research/dump_lighting.py --passive            # does a bare GET see the app's writes?
-sudo python3 research/dump_lighting.py --watch              # passive auto-capture (never sends)
-sudo python3 research/dump_lighting.py --watch --active     # request-polling: app must be CLOSED
-sudo python3 research/dump_lighting.py --app-walk           # guided: app colours each effect, we read
+sudo python3 python/research/dump_lighting.py --manual             # RECOMMENDED: you name each theme
+sudo python3 python/research/dump_lighting.py                      # lighting + colour
+sudo python3 python/research/dump_lighting.py lighting             # just the 128-byte block
+sudo python3 python/research/dump_lighting.py --save green         # label a one-off save
+sudo python3 python/research/dump_lighting.py --op 0x02 --sub 1 --size 6
+sudo python3 python/research/dump_lighting.py --sweep              # compact content browser 0x00..0x1F
+sudo python3 python/research/dump_lighting.py --passive            # does a bare GET see the app's writes?
+sudo python3 python/research/dump_lighting.py --watch              # passive auto-capture (never sends)
+sudo python3 python/research/dump_lighting.py --watch --active     # request-polling: app must be CLOSED
+sudo python3 python/research/dump_lighting.py --app-walk           # guided: app colours each effect, we read
 ```
 
 - Sends **only** read requests; never writes.
@@ -835,16 +835,16 @@ sudo python3 research/dump_lighting.py --app-walk           # guided: app colour
 ### `research/review_dumps.py` — diff the dumps
 
 ```bash
-python3 research/review_dumps.py                    # list saves
-python3 research/review_dumps.py -l green           # list label "green"
-python3 research/review_dumps.py -d                 # diff the two most recent
-python3 research/review_dumps.py -d red green       # by label
-python3 research/review_dumps.py -d lighting:red lighting:green
-python3 research/review_dumps.py -d 3 5             # by list index
-python3 research/review_dumps.py -s green           # annotated hex dump
-python3 research/review_dumps.py -v                  # what VARIES across all dumps
-python3 research/review_dumps.py -v lighting         # ... just the lighting block
-python3 research/review_dumps.py -v colour theme_*   # ... just matching labels
+python3 python/research/review_dumps.py                    # list saves
+python3 python/research/review_dumps.py -l green           # list label "green"
+python3 python/research/review_dumps.py -d                 # diff the two most recent
+python3 python/research/review_dumps.py -d red green       # by label
+python3 python/research/review_dumps.py -d lighting:red lighting:green
+python3 python/research/review_dumps.py -d 3 5             # by list index
+python3 python/research/review_dumps.py -s green           # annotated hex dump
+python3 python/research/review_dumps.py -v                  # what VARIES across all dumps
+python3 python/research/review_dumps.py -v lighting         # ... just the lighting block
+python3 python/research/review_dumps.py -v colour theme_*   # ... just matching labels
 ```
 
 - Diffs name known offsets and show entry-table changes as raw byte pairs with a
@@ -859,7 +859,7 @@ python3 research/review_dumps.py -v colour theme_*   # ... just matching labels
 ### `research/snoop_session.py` — raw USB capture (interactive)
 
 ```bash
-sudo python3 research/snoop_session.py
+sudo python3 python/research/snoop_session.py
 # prompts: "Enter action tag (e.g. 'off', 'static_white') [q to quit]:"
 ```
 
@@ -874,10 +874,10 @@ sudo python3 research/snoop_session.py
 ### `research/review_captures.py` — decode what the app actually wrote
 
 ```bash
-python3 research/review_captures.py              # one row per capture folder
-python3 research/review_captures.py -i           # list the folders and their event counts
-python3 research/review_captures.py -d wave_colour        # one folder, event by event
-python3 research/review_captures.py -d wave_colour -v     # + every byte that moved
+python3 python/research/review_captures.py              # one row per capture folder
+python3 python/research/review_captures.py -i           # list the folders and their event counts
+python3 python/research/review_captures.py -d wave_colour        # one folder, event by event
+python3 python/research/review_captures.py -d wave_colour -v     # + every byte that moved
 ```
 
 - Reads the `.bin` files `research/snoop_session.py` saved and decodes each 520-byte
@@ -903,12 +903,12 @@ python3 research/review_captures.py -d wave_colour -v     # + every byte that mo
 ### `k61se_power.py` — power / mode control
 
 ```bash
-sudo python3 k61se_power.py status
-sudo python3 k61se_power.py off        # write mode 0x00  (reversible)
-sudo python3 k61se_power.py on         # restore the remembered mode
-sudo python3 k61se_power.py toggle
-sudo python3 k61se_power.py mode 0x02  # explicit mode
-sudo python3 k61se_power.py reset      # emergency software reset
+sudo python3 python/k61se_power.py status
+sudo python3 python/k61se_power.py off        # write mode 0x00  (reversible)
+sudo python3 python/k61se_power.py on         # restore the remembered mode
+sudo python3 python/k61se_power.py toggle
+sudo python3 python/k61se_power.py mode 0x02  # explicit mode
+sudo python3 python/k61se_power.py reset      # emergency software reset
 ```
 
 - Read-modify-write of the whole 128-byte block, so colours/brightness survive.
@@ -948,17 +948,17 @@ dev.set_state(effect=0x0B, brightness=5, speed=5, colour=(255, 0, 0))
 ### `k61se_gui.py` — test bench (GUI + headless)
 
 ```bash
-python3 k61se_gui.py                    # the GUI
-python3 k61se_gui.py --read             # print the current state
-python3 k61se_gui.py --list             # list the presets
-python3 k61se_gui.py --apply presets/0b_rainbow_wave.json
-python3 k61se_gui.py --matrix --delay 1 # every effect rainbow + every colour of every colour-capable effect
-python3 k61se_gui.py --audit            # both renderings of every effect, asks what you saw
-python3 k61se_gui.py --audit --audit-start 0x04  # resume an interrupted audit at 0x04
-python3 k61se_gui.py --probe-nibbles 0x0B  # one effect, parameter byte 0x50..0x57
-python3 k61se_gui.py --effect-colour 0x0A red  # paint that effect's OWN record, then watch the panel
-python3 k61se_gui.py --make-presets     # (re)write the preset files
-python3 k61se_gui.py --selftest         # device-free checks, no keyboard needed
+python3 python/k61se_gui.py                    # the GUI
+python3 python/k61se_gui.py --read             # print the current state
+python3 python/k61se_gui.py --list             # list the presets
+python3 python/k61se_gui.py --apply presets/0b_rainbow_wave.json
+python3 python/k61se_gui.py --matrix --delay 1 # every effect rainbow + every colour of every colour-capable effect
+python3 python/k61se_gui.py --audit            # both renderings of every effect, asks what you saw
+python3 python/k61se_gui.py --audit --audit-start 0x04  # resume an interrupted audit at 0x04
+python3 python/k61se_gui.py --probe-nibbles 0x0B  # one effect, parameter byte 0x50..0x57
+python3 python/k61se_gui.py --effect-colour 0x0A red  # paint that effect's OWN record, then watch the panel
+python3 python/k61se_gui.py --make-presets     # (re)write the preset files
+python3 python/k61se_gui.py --selftest         # device-free checks, no keyboard needed
 ```
 
 - No `sudo` needed here (see the ACL note above).
@@ -1047,11 +1047,11 @@ python3 k61se_gui.py --selftest         # device-free checks, no keyboard needed
 ### `k61se_input.py` — read key presses (read-only)
 
 ```bash
-python3 k61se_input.py                 # press keys; Ctrl-C to stop
-python3 k61se_input.py --raw           # also print the 8-byte HID report
-python3 k61se_input.py --seconds 30
-python3 k61se_input.py --list-keys     # HID code -> key_index mapping
-python3 k61se_input.py --device /dev/hidraw4
+python3 python/k61se_input.py                 # press keys; Ctrl-C to stop
+python3 python/k61se_input.py --raw           # also print the 8-byte HID report
+python3 python/k61se_input.py --seconds 30
+python3 python/k61se_input.py --list-keys     # HID code -> key_index mapping
+python3 python/k61se_input.py --device /dev/hidraw4
 ```
 
 - Reads the ordinary **boot-keyboard interface 0**, not the vendor report-6
@@ -1073,7 +1073,7 @@ python3 k61se_input.py --device /dev/hidraw4
 
 ```bash
 ./install_udev.sh                         # one-time; replug afterward
-python3 k61se_arrows.py --print-mapping
+python3 python/k61se_arrows.py --print-mapping
 python3 -B k61se_arrows.py
 python3 -B k61se_arrows.py --window-ms 350
 python3 -B k61se_arrows.py --single-tap none
@@ -1109,13 +1109,13 @@ python3 -B k61se_arrows.py --single-tap none
 ### `k61se_typing.py` — custom host-side typing feedback
 
 ```bash
-python3 k61se_typing.py --dry-run --echo          # read keys; no LED writes
-python3 k61se_typing.py                           # neon storm (default)
-python3 k61se_typing.py --mode storm --rainbow
-python3 k61se_typing.py --mode hold --colour 00FFFF
-python3 k61se_typing.py --mode trail --rainbow
-python3 k61se_typing.py --mode ripple --colour FF00FF --ripple-life 1.2
-python3 k61se_typing.py --seconds 60 --echo
+python3 python/k61se_typing.py --dry-run --echo          # read keys; no LED writes
+python3 python/k61se_typing.py                           # neon storm (default)
+python3 python/k61se_typing.py --mode storm --rainbow
+python3 python/k61se_typing.py --mode hold --colour 00FFFF
+python3 python/k61se_typing.py --mode trail --rainbow
+python3 python/k61se_typing.py --mode ripple --colour FF00FF --ripple-life 1.2
+python3 python/k61se_typing.py --seconds 60 --echo
 ```
 
 - Reads interface 0 with `k61se_input.py` and writes the transient `0x08`
@@ -1146,11 +1146,11 @@ python3 k61se_typing.py --seconds 60 --echo
 ### `k61se_macro.py` — read-only keymap/macro probe
 
 ```bash
-python3 k61se_macro.py --probe
-python3 k61se_macro.py --probe --layers 0,1,2,3 --macro-size 4096 --save
-python3 k61se_macro.py --echo-test
-python3 k61se_macro.py --decode-keymap evidence/captures/macro-probe/keymap-layer0.bin
-python3 k61se_macro.py --decode-macros evidence/captures/macro-probe/macros-4096.bin
+python3 python/k61se_macro.py --probe
+python3 python/k61se_macro.py --probe --layers 0,1,2,3 --macro-size 4096 --save
+python3 python/k61se_macro.py --echo-test
+python3 python/k61se_macro.py --decode-keymap evidence/captures/macro-probe/keymap-layer0.bin
+python3 python/k61se_macro.py --decode-macros evidence/captures/macro-probe/macros-4096.bin
 ```
 
 - **Read-only:** it only sends `0x83`/`0x85` read requests. It cannot write a
@@ -1182,17 +1182,17 @@ python3 k61se_macro.py --decode-macros evidence/captures/macro-probe/macros-4096
 
 ```bash
 # Read-only decode of the live keymap
-python3 kemove_keymap.py --read
+python3 python/kemove_keymap.py --read
 
 # Offline: decode a saved body, or show a remap without touching the device
-python3 kemove_keymap.py --read --base-file evidence/captures/keymap-reset.bin
-python3 kemove_keymap.py --set Space=B --dry-run \
+python3 python/kemove_keymap.py --read --base-file evidence/captures/keymap-reset.bin
+python3 python/kemove_keymap.py --set Space=B --dry-run \
   --base-file evidence/captures/keymap-reset.bin
 
 # Explicit writes: require --yes and read back
-python3 kemove_keymap.py --set Space=B --yes
-python3 kemove_keymap.py --set Alt@17="Left Alt" --yes
-python3 kemove_keymap.py --restore-stock --yes
+python3 python/kemove_keymap.py --set Space=B --yes
+python3 python/kemove_keymap.py --set Alt@17="Left Alt" --yes
+python3 python/kemove_keymap.py --restore-stock --yes
 ```
 
 - Separate from `k61se_macro.py` on purpose. This is the only tool with a
@@ -1228,19 +1228,19 @@ python3 kemove_keymap.py --restore-stock --yes
 
 ```bash
 # Vendor app closed
-python3 k61se_snapshot.py --capture evidence/captures/reset-before
+python3 python/k61se_snapshot.py --capture evidence/captures/reset-before
 
 # Hold Fn + Tab for 5 seconds, then capture again
-python3 k61se_snapshot.py --capture evidence/captures/reset-after
+python3 python/k61se_snapshot.py --capture evidence/captures/reset-after
 
 # Offline: show exactly what the factory reset changed
-python3 k61se_snapshot.py --diff evidence/captures/reset-before evidence/captures/reset-after
+python3 python/k61se_snapshot.py --diff evidence/captures/reset-before evidence/captures/reset-after
 
 # Show the restore plan without touching the device
-python3 k61se_snapshot.py --restore evidence/captures/golden-reset --dry-run
+python3 python/k61se_snapshot.py --restore evidence/captures/golden-reset --dry-run
 
 # Explicitly restore lighting, colour, and keymap layer 0
-python3 k61se_snapshot.py --restore evidence/captures/golden-reset --yes
+python3 python/k61se_snapshot.py --restore evidence/captures/golden-reset --yes
 ```
 
 - **Capture and diff are read-only.** They send `0x82`/`0x84`/`0x8A`/`0x83`/
@@ -1271,16 +1271,16 @@ python3 k61se_snapshot.py --restore evidence/captures/golden-reset --yes
 ### `k61se_keys.py` — static per-key painter
 
 ```bash
-python3 k61se_keys.py --list-keys
-python3 k61se_keys.py --key W=00FF00 --key A=0000FF --key S=FFFFFF --key D=FF0000 --dry-run
-python3 k61se_keys.py --key W=00FF00 --key A=0000FF --key S=FFFFFF --key D=FF0000
-python3 k61se_keys.py --file designs/keys/wasd.json
-python3 k61se_keys.py --file designs/keys/lol.json
-python3 k61se_keys.py --text LOL --rainbow
-python3 k61se_keys.py --all 0000FF --key Esc=FF0000
-python3 k61se_keys.py --file designs/keys/wasd.json --hold 30 --restore
-python3 k61se_keys.py --file designs/keys/wasd.json --once
-python3 k61se_keys.py --solid FF0000      # persistent whole-board solid, no stream
+python3 python/k61se_keys.py --list-keys
+python3 python/k61se_keys.py --key W=00FF00 --key A=0000FF --key S=FFFFFF --key D=FF0000 --dry-run
+python3 python/k61se_keys.py --key W=00FF00 --key A=0000FF --key S=FFFFFF --key D=FF0000
+python3 python/k61se_keys.py --file designs/keys/wasd.json
+python3 python/k61se_keys.py --file designs/keys/lol.json
+python3 python/k61se_keys.py --text LOL --rainbow
+python3 python/k61se_keys.py --all 0000FF --key Esc=FF0000
+python3 python/k61se_keys.py --file designs/keys/wasd.json --hold 30 --restore
+python3 python/k61se_keys.py --file designs/keys/wasd.json --once
+python3 python/k61se_keys.py --solid FF0000      # persistent whole-board solid, no stream
 ```
 
 - **Separate from the music tool:** no audio, no FFT. But `0x08` is a
@@ -1301,7 +1301,7 @@ python3 k61se_keys.py --solid FF0000      # persistent whole-board solid, no str
   state (brightness/speed) alone.
 - Keep the process running to keep the art. For a design that survives the
   terminal, run it in the background, e.g.
-  `nohup python3 k61se_keys.py --file designs/keys/wasd.json >/tmp/k61se_keys.log 2>&1 &`.
+  `nohup python3 python/k61se_keys.py --file designs/keys/wasd.json >/tmp/k61se_keys.log 2>&1 &`.
 - Key names come from `app/K61SE-keyboard.xml`. A duplicate name (`Shift`,
   `Ctrl`, `Alt`) paints both; use `--cell` for one. `--cell` takes the raw
   `key_index` (1–83 used; 84–125 ignored).
@@ -1321,10 +1321,10 @@ python3 k61se_keys.py --solid FF0000      # persistent whole-board solid, no str
 ### `k61se_invaders.py` — animated Space Invaders demo
 
 ```bash
-python3 k61se_invaders.py --dry-run          # ASCII preview, no device
-python3 k61se_invaders.py --seconds 30       # play for 30 seconds
-python3 k61se_invaders.py --layout tall      # bigger, ship on row 2
-python3 k61se_invaders.py                    # until Ctrl-C
+python3 python/k61se_invaders.py --dry-run          # ASCII preview, no device
+python3 python/k61se_invaders.py --seconds 30       # play for 30 seconds
+python3 python/k61se_invaders.py --layout tall      # bigger, ship on row 2
+python3 python/k61se_invaders.py                    # until Ctrl-C
 ```
 
 - `top` (default) has three 3 x 1 invaders on row 0, a three-LED ship on row 1,
@@ -1342,11 +1342,11 @@ python3 k61se_invaders.py                    # until Ctrl-C
 ### `k61se_music.py` — stream live LED frames (music-style)
 
 ```bash
-python3 k61se_music.py --dry-run                       # build the frame, no device
-python3 k61se_music.py --pattern test --seconds 5      # channel-order test + restore
-python3 k61se_music.py --pattern solid --colour FF0000 # whole board one colour
-python3 k61se_music.py --pattern bars --seconds 10     # 14 rainbow bars
-python3 k61se_music.py --pattern off --no-restore      # zero frames, no restore
+python3 python/k61se_music.py --dry-run                       # build the frame, no device
+python3 python/k61se_music.py --pattern test --seconds 5      # channel-order test + restore
+python3 python/k61se_music.py --pattern solid --colour FF0000 # whole board one colour
+python3 python/k61se_music.py --pattern bars --seconds 10     # 14 rainbow bars
+python3 python/k61se_music.py --pattern off --no-restore      # zero frames, no restore
 ```
 
 - This is the **write** side of §5a: it sends `op 0x08` frames at 20 fps, then
@@ -1368,15 +1368,15 @@ python3 k61se_music.py --pattern off --no-restore      # zero frames, no restore
 ### `kemove_music_live.py` — speaker-driven visualiser
 
 ```bash
-python3 kemove_music_live.py --dry-run                     # terminal bars, no device
-python3 kemove_music_live.py --seconds 30                  # drive the keyboard
-python3 kemove_music_live.py --seconds 30 --keep-open      # continue live
-python3 kemove_music_live.py --colour FF0000 --flat --seconds 30
-python3 kemove_music_live.py --palette rainbow --seconds 30
-python3 kemove_music_live.py --design peak --palette fire --seconds 30
-python3 kemove_music_live.py --design psychedelic --palette rainbow
-python3 kemove_music_live.py --design psychedelic --max-brightness
-python3 kemove_music_live.py --design-file designs/music/psychedelic.json
+python3 python/kemove_music_live.py --dry-run                     # terminal bars, no device
+python3 python/kemove_music_live.py --seconds 30                  # drive the keyboard
+python3 python/kemove_music_live.py --seconds 30 --keep-open      # continue live
+python3 python/kemove_music_live.py --colour FF0000 --flat --seconds 30
+python3 python/kemove_music_live.py --palette rainbow --seconds 30
+python3 python/kemove_music_live.py --design peak --palette fire --seconds 30
+python3 python/kemove_music_live.py --design psychedelic --palette rainbow
+python3 python/kemove_music_live.py --design psychedelic --max-brightness
+python3 python/kemove_music_live.py --design-file designs/music/psychedelic.json
 ```
 
 - Captures the **default sink's monitor**, not a microphone. `pw-record
@@ -1479,7 +1479,7 @@ python3 kemove_music_live.py --design-file designs/music/psychedelic.json
 
 **First tests worth running** (each one settles an open question in §11):
 
-1. Close the vendor app. `python3 k61se_gui.py --read` — does it work without
+1. Close the vendor app. `python3 python/k61se_gui.py --read` — does it work without
    `sudo`? (It should, via the ACL.) ✅ done
 2. In the GUI press `Read keyboard`, then `Apply` with no changes — it should
    report *nothing changed* and skip both writes. ✅ done
@@ -1501,10 +1501,10 @@ python3 kemove_music_live.py --design-file designs/music/psychedelic.json
 ## 8. Working method (capture → label → diff)
 
 1. Close the vendor app if you want the Python tools to win (see §9).
-2. `sudo python3 research/dump_lighting.py --save <label>` before the change.
+2. `sudo python3 python/research/dump_lighting.py --save <label>` before the change.
 3. Make the change **in the vendor app** (user action).
-4. `sudo python3 research/dump_lighting.py --save <label>` after the change.
-5. `python3 research/review_dumps.py -d <label> <label>` to see exactly which bytes moved.
+4. `sudo python3 python/research/dump_lighting.py --save <label>` after the change.
+5. `python3 python/research/review_dumps.py -d <label> <label>` to see exactly which bytes moved.
 6. For write-level detail (opcode, order, timing) capture the app with
    `research/snoop_session.py` under a descriptive tag and read the Markdown report.
 
@@ -1551,14 +1551,14 @@ remaining work is the app's *other* colour functionalities (the colour wheel,
 per-key colour, music mode) rather than the record layout.
 
 ```bash
-python3 k61se_gui.py --effect-colour 0x0A red   # one effect, app closed — watch the panel
-python3 k61se_gui.py --read                     # the byte that moved
-sudo python3 research/dump_lighting.py --save <label>    # or capture the app the slow way
-python3 research/review_dumps.py -v                      # every offset that varied
+python3 python/k61se_gui.py --effect-colour 0x0A red   # one effect, app closed — watch the panel
+python3 python/k61se_gui.py --read                     # the byte that moved
+sudo python3 python/research/dump_lighting.py --save <label>    # or capture the app the slow way
+python3 python/research/review_dumps.py -v                      # every offset that varied
 ```
 
 One capture per theme, named by you, one read each — the app can stay open. If
-you would rather not type, `sudo python3 research/dump_lighting.py --watch` auto-captures
+you would rather not type, `sudo python3 python/research/dump_lighting.py --watch` auto-captures
 passively instead, at the cost of sometimes missing one of the two blocks a
 theme change writes.
 

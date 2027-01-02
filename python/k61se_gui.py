@@ -271,8 +271,8 @@ def apply_matrix(directory, delay, log=print, effects=None, colours=None):
     return 0
 
 
-AUDIT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "research", "colour_mode_audit.md")
-NIBBLE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nibble_probe.md")
+AUDIT_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "research", "colour_mode_audit.md")
+NIBBLE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "nibble_probe.md")
 
 
 def set_effect_colour(mode_text, colour_text, log=print):

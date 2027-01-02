@@ -95,7 +95,7 @@ MODE_OFF = 0x00
 DEFAULT_ON_MODE = 0x01                     # fall back to "solid"
 
 STATE_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), ".k61se_state.json"
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".k61se_state.json"
 )
 
 

@@ -1,6 +1,6 @@
 # K61SE colour-mode audit
 
-Run 2026-10-19 15:12 via `python3 k61se_gui.py --audit`.
+Run 2026-10-19 15:12 via `python3 python/k61se_gui.py --audit`.
 
 Each effect was written twice: rainbow flag on (`entry[mode-1]+1` low
 nibble `7`), then flag off plus colour red `(255,0,0)` (`0x50`). The

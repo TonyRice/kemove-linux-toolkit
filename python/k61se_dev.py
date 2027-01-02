@@ -512,7 +512,7 @@ def set_state(
 # --------------------------------------------------------------------------- #
 # configs / presets
 # --------------------------------------------------------------------------- #
-PRESET_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "presets")
+PRESET_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "presets")
 
 
 def _as_int(value, what):

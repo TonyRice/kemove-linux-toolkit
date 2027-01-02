@@ -9,7 +9,7 @@ from pathlib import Path
 
 from kemove.snapshot import Snapshot
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 GOLDEN = ROOT / "evidence" / "captures" / "golden-reset"
 K87 = ROOT / "evidence" / "captures" / "k87-before"
 

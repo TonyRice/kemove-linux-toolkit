@@ -58,7 +58,7 @@ MACRO_OP = 0x05
 INFO_OP = 0x02
 KEYMAP_SIZE = 126 * 4                 # 0x1F8, same as KBAccess SetKey
 MATRIX_CELLS = 126
-XML_PATH = Path(__file__).resolve().parent / "app" / "K61SE-keyboard.xml"
+XML_PATH = Path(__file__).resolve().parent.parent / "app" / "K61SE-keyboard.xml"
 
 # HID keyboard usage page (0x07), usages 0x04..0x65.  Enough for the K61SE and
 # for readable macro dumps; unknown values are printed numerically.

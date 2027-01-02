@@ -47,7 +47,7 @@ import k61se_macro as km
 from kemove.devices import profile_for_key
 from kemove.discovery import find as find_device
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_STOCK = ROOT / "evidence" / "captures" / "keymap-reset.bin"
 DEFAULT_SAVE_DIR = ROOT / "evidence" / "captures" / "keymap-write"
 DEFAULT_STOCKS = {

@@ -47,7 +47,7 @@ MUSIC_OP = 0x08
 FRAME_BYTES = 378
 ROWS = 5
 COLS = 14
-KEYMAP_XML = Path(__file__).resolve().parent / "app" / "K61SE-keyboard.xml"
+KEYMAP_XML = Path(__file__).resolve().parent.parent / "app" / "K61SE-keyboard.xml"
 
 # Variable-width 3x4 block font, drawn into the first four matrix rows.  The
 # narrow L lets "LOL" fit as 2 + 1 + 3 + 1 + 2 = 9 columns, centred and clear of

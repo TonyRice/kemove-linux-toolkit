@@ -6,7 +6,7 @@ from pathlib import Path
 
 import k61se_macro as km
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 K87_BODY = ROOT / "evidence" / "captures" / "k87-probe" / "keymap.bin"
 K61_BODY = ROOT / "evidence" / "captures" / "keymap-reset.bin"
 K87_XML = ROOT / "app" / "layouts" / "K87-1980-keyboard.xml"

@@ -80,7 +80,7 @@ class DeviceProfile:
     def layout_path(self) -> Path | None:
         if not self.layout:
             return None
-        return Path(__file__).resolve().parent.parent / self.layout
+        return Path(__file__).resolve().parent.parent.parent / self.layout
 
 
 # The order is not significant; identify() scores matches.

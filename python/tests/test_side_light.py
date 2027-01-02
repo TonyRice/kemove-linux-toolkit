@@ -6,7 +6,7 @@ from pathlib import Path
 
 from kemove.lighting import lighting_state
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 BASE = ROOT / "evidence" / "captures"
 
 
