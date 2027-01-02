@@ -8,6 +8,7 @@ use std::time::Duration;
 use hidapi::{HidApi, HidDevice};
 
 use crate::lighting::{self, LightingState};
+use crate::macros;
 
 pub const REPORT_ID: u8 = 0x06;
 pub const REPORT_LEN: usize = 520;
@@ -433,6 +434,25 @@ pub fn apply_lighting(
         colour_raw,
         keymap_raw,
     })
+}
+
+pub fn write_macro(
+    profile_key: Option<&str>,
+    name: &str,
+    text: &str,
+) -> Result<DeviceState, String> {
+    let body = macros::build_macro(name, text, macros::DEFAULT_DELAY, macros::DEFAULT_TAP_DELAY)?;
+    let (_api, dev, _profile, _product, _path) = open_selected_retry(profile_key)?;
+    write_block(&dev, 0x05, &body)?;
+    sleep(Duration::from_millis(120));
+    drop(dev);
+    let (_api2, dev2, _profile2, _product2, _path2) = open_selected_retry(profile_key)?;
+    let back = read_block(&dev2, 0x05, body.len())?;
+    if back != body {
+        return Err("macro readback does not match the body written".to_owned());
+    }
+    drop(dev2);
+    read_state(profile_key)
 }
 
 pub fn write_keymap(profile_key: Option<&str>, body: &[u8]) -> Result<DeviceState, String> {

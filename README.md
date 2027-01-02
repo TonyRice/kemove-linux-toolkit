@@ -17,6 +17,7 @@ wrapper.
 - **Lighting** — effect tile grid, brightness, speed, and the rainbow flag
 - **Side light** — K87 side-strip controls
 - **Key remapping** — click a key in the keyboard preview and choose its action
+- **Macros** — write a text macro to the keyboard and bind Macro 1 to a key
 - **Music visualiser** — drive the keyboard from the system speaker mix, with
   design and palette tiles
 - **Profiles and restore** — keep a captured baseline for lighting and keymap

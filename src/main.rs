@@ -6,6 +6,7 @@ mod keymap;
 mod layout;
 mod lighting;
 mod logging;
+mod macros;
 mod music;
 mod settings;
 mod startup;

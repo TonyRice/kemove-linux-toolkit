@@ -29,6 +29,7 @@ The native app is a Relm4 + libadwaita application modeled after the local
 | `src/device.rs` | HID discovery and G5KB report transport |
 | `src/lighting.rs` | 128-byte lighting block parsing/editing |
 | `src/keymap.rs` | Keymap action encoding, decoding, common remap targets |
+| `src/macros.rs` | Text-macro payload builder and key-event encoding |
 | `src/layout.rs` | Vendor XML keyboard-layout parser (embedded layouts) |
 | `src/keyboard.rs` | Animated Cairo keyboard preview and hit testing |
 | `src/audio.rs` | PipeWire/PulseAudio monitor capture and FFT bands |
@@ -186,6 +187,8 @@ and [PROTOCOL.md](PROTOCOL.md) for protocol/reverse-engineering details.
 - K87 is still provisional for some write paths; always keep a baseline/restore.
 - K87 side-light colour/mode names are only partially mapped.
 - The native keymap editor currently remaps layer 0 with a common action list.
-- Full macro authoring and profiles are not yet in the native UI.
+- The Macros page writes one new text macro at a time and verifies readback;
+  it does not yet edit existing macro events or manage multiple macros.
+- Profiles are not yet in the native UI.
 - The 2.4G receiver transport is not implemented in the Rust app yet.
 - The Python tools remain the reference implementation for protocol research.

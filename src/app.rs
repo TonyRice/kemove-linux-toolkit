@@ -53,6 +53,7 @@ pub enum Msg {
     SetBrightnessLevel(u8),
     SetSpeedLevel(u8),
     SetRainbow(bool),
+    WriteMacro(String, String),
     StartMusic,
     StopMusic,
     MusicFinished(Result<(), String>),
@@ -92,6 +93,7 @@ pub struct AppWidgets {
     music_stop_button: gtk::Button,
     music_design_buttons: Vec<(usize, gtk::Button)>,
     music_palette_buttons: Vec<(usize, gtk::Button)>,
+    macro_status_label: gtk::Label,
     autostart_switch: adw::SwitchRow,
     start_minimized_switch: adw::SwitchRow,
     syncing: Rc<Cell<bool>>,
@@ -118,6 +120,7 @@ pub struct AppModel {
     music_design: usize,
     music_palette: usize,
     music_status: String,
+    macro_status: String,
     selected_key: Option<usize>,
     actions: Vec<ActionChoice>,
     keymap_baseline: Option<Vec<u8>>,
@@ -583,6 +586,46 @@ impl SimpleComponent for AppModel {
             let sender = sender.clone();
             music_stop_button.connect_clicked(move |_| sender.input(Msg::StopMusic));
         }
+        let macros_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        macros_page.set_margin_top(24);
+        macros_page.set_margin_bottom(24);
+        macros_page.set_margin_start(24);
+        macros_page.set_margin_end(24);
+        let macros_title = gtk::Label::new(Some("Macros"));
+        macros_title.add_css_class("section-title");
+        macros_title.set_xalign(0.0);
+        let macros_body = gtk::Label::new(Some(
+            "Create a text macro on the keyboard, then bind a key to Macro 1 from the keymap editor.",
+        ));
+        macros_body.set_wrap(true);
+        macros_body.set_xalign(0.0);
+        let macro_name_entry = gtk::Entry::new();
+        macro_name_entry.set_placeholder_text(Some("Macro name"));
+        macro_name_entry.set_text("kemove");
+        let macro_text_entry = gtk::Entry::new();
+        macro_text_entry.set_placeholder_text(Some("Text to type, e.g. Hello world"));
+        let write_macro_button = gtk::Button::with_label("Write macro to keyboard");
+        let macro_status_label = gtk::Label::new(Some("No macro written yet."));
+        macro_status_label.set_wrap(true);
+        macro_status_label.set_xalign(0.0);
+        macros_page.append(&macros_title);
+        macros_page.append(&macros_body);
+        macros_page.append(&macro_name_entry);
+        macros_page.append(&macro_text_entry);
+        macros_page.append(&write_macro_button);
+        macros_page.append(&macro_status_label);
+        {
+            let sender = sender.clone();
+            let name_entry = macro_name_entry.clone();
+            let text_entry = macro_text_entry.clone();
+            write_macro_button.connect_clicked(move |_| {
+                sender.input(Msg::WriteMacro(
+                    name_entry.text().to_string(),
+                    text_entry.text().to_string(),
+                ));
+            });
+        }
+
         let settings_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
         settings_page.set_margin_top(24);
         settings_page.set_margin_bottom(24);
@@ -659,6 +702,7 @@ impl SimpleComponent for AppModel {
         stack.add_titled(&overview, Some("overview"), "Overview");
         stack.add_titled(&lighting_page, Some("lighting"), "Lighting");
         stack.add_titled(&music_page, Some("music"), "Music");
+        stack.add_titled(&macros_page, Some("macros"), "Macros");
         stack.add_titled(&settings_page, Some("settings"), "Settings");
         stack.add_titled(&logs_page, Some("logs"), "Logs");
 
@@ -670,6 +714,7 @@ impl SimpleComponent for AppModel {
             ("overview", "Overview", "input-keyboard-symbolic"),
             ("lighting", "Lighting", "display-brightness-symbolic"),
             ("music", "Music", "audio-speakers-symbolic"),
+            ("macros", "Macros", "input-keyboard-symbolic"),
             ("settings", "Settings", "preferences-system-symbolic"),
             ("logs", "Logs", "utilities-terminal-symbolic"),
         ] {
@@ -785,6 +830,7 @@ impl SimpleComponent for AppModel {
             music_design: 0,
             music_palette: 2,
             music_status: "Stopped.".to_owned(),
+            macro_status: "No macro written yet.".to_owned(),
             selected_key: None,
             actions,
             keymap_baseline: None,
@@ -826,6 +872,7 @@ impl SimpleComponent for AppModel {
             music_stop_button,
             music_design_buttons,
             music_palette_buttons,
+            macro_status_label,
             autostart_switch,
             start_minimized_switch,
             syncing,
@@ -860,6 +907,12 @@ impl SimpleComponent for AppModel {
             Msg::WorkerResult(result, label) => {
                 self.busy = false;
                 self.last_refresh = Instant::now();
+                if label == "Write macro" {
+                    self.macro_status = match &result {
+                        Ok(_) => "Macro written and verified.".to_owned(),
+                        Err(err) => format!("Macro failed: {err}"),
+                    };
+                }
                 match result {
                     Ok(state) => {
                         if self.baseline.is_none() {
@@ -949,6 +1002,18 @@ impl SimpleComponent for AppModel {
             Msg::SetRainbow(value) => {
                 self.run_task(sender, "Set rainbow flag", move |profile| {
                     device::apply_lighting(profile, None, None, None, Some(value), None, None, None)
+                });
+            }
+            Msg::WriteMacro(name, text) => {
+                if name.trim().is_empty() || text.is_empty() {
+                    self.macro_status = "Enter both a name and text.".to_owned();
+                    self.set_status("Macro needs a name and text.", true);
+                    return;
+                }
+                self.macro_status = "Writing macro…".to_owned();
+                self.append_log(format!("Write macro {:?}", name));
+                self.run_task(sender, "Write macro", move |profile| {
+                    device::write_macro(profile, &name, &text)
                 });
             }
             Msg::StartMusic => {
@@ -1187,6 +1252,7 @@ impl SimpleComponent for AppModel {
             .set_sensitive(!self.busy && self.music.is_none());
 
         widgets.music_status_label.set_text(&self.music_status);
+        widgets.macro_status_label.set_text(&self.macro_status);
         let music_running = self.music.is_some();
         widgets
             .music_start_button
