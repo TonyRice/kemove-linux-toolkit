@@ -1,105 +1,115 @@
-# KEMOVE Linux toolkit
+# Kemove
 
-A native Rust/GTK4 control app and reference Python/research toolkit for KEMOVE
-keyboards (K61SE, K87-1980, K87SE-1980).
+A native Linux app for KEMOVE keyboards.
 
-The K61SE (`258A:010C`) is the verified target; K87-1980 (`258A:010C`) and
-K87SE-1980 (`258A:0164`) are provisional profiles. The protocol is documented
-in `PROTOCOL.md` and `docs/DEVICES.md`.
+Kemove gives you a clean GTK4 control panel for lighting, key remapping, and a
+live music-reactive visualiser, without needing the Windows vendor app or a web
+wrapper.
 
-Close the vendor app before running a lighting, keymap, or music writer. One
-writer at a time: the app keeps re-asserting its own state and fights host-side
-tools.
+## Supported keyboards
 
-## Native app (Rust / GTK4)
+- **KEMOVE K61SE** — verified
+- **KEMOVE K87-1980** — supported, with side-light and music controls
+- **KEMOVE K87SE-1980** — profile present, less hardware verification
 
-The `kemove` binary is a native GTK4/libadwaita app modeled after the local
-`wwan-gui` and `thunderman` projects.
+## Features
 
-Current native foundation:
+- **Lighting** — choose effects, brightness, speed, and the rainbow flag
+- **Side light** — K87 side-strip controls
+- **Key remapping** — click a key in the keyboard preview and choose its action
+- **Music visualiser** — drive the keyboard from the system speaker mix, with
+  multiple designs and palettes
+- **Profiles and restore** — keep a captured baseline for lighting and keymap
+  rollback
+- **Desktop integration** — tray icon, hide-to-tray, app menu entry, and
+  start-at-login
+- **Logging** — persistent diagnostics at `~/.config/kemove/kemove.log`
 
-- Relm4 + libadwaita dark window with a sidebar: Overview, Lighting, Music,
-  Settings, and Logs pages
-- profile-based HID discovery for K61SE, K87-1980, and K87SE-1980
-- lighting editor: effect, brightness, speed, rainbow flag, K87 side-light
-  controls, and captured lighting restore
-- Cairo keyboard preview with real K61SE/K87 key geometry and a live
-  lighting-mode colour preview
-- click-to-select keymap editor: choose a key, pick an action, write with
-  readback, and restore the captured keymap baseline
-- native live music visualiser: system-audio capture, FFT, 18-band visualiser
-  designs, palettes, and real-time `0x08` frame streaming
-- login-startup toggle using a systemd user service, with XDG autostart fallback
-- top-bar tray indicator (`ksni`) and hide-to-tray behavior
-- persistent `~/.config/kemove/settings.json`
-- persistent log at `~/.config/kemove/kemove.log`
-
-Automatic install and uninstall:
+## Install
 
 ```bash
-./install.sh            # installs build deps if needed, builds, installs app + udev rule
-./uninstall.sh          # removes app, autostart, and udev rule; keeps settings
-./uninstall.sh --purge  # also removes ~/.config/kemove
+git clone https://github.com/TonyRice/kemove-linux-toolkit.git
+cd kemove-linux-toolkit
+./install.sh
 ```
 
-The installer is for Ubuntu/Debian, Fedora, and Arch. It builds the release
-binary, installs `~/.local/bin/kemove` and the app-menu entry, and installs the
-KEMOVE udev rule via sudo. Replug the keyboard once after installation.
+The installer handles Ubuntu/Debian, Fedora, and Arch dependencies, builds the
+app, installs the executable and app-menu entry, and sets up the keyboard udev
+rule.
 
-The **Settings -> Start at login** switch installs
-`~/.config/systemd/user/kemove.service` (or XDG autostart when systemd is
-unavailable).
+Replug the keyboard once after installation. Then launch **Kemove** from your
+application menu, or run:
 
-Read-only native probe:
+```bash
+~/.local/bin/kemove
+```
+
+## Using Kemove
+
+- **Overview** — keyboard preview and lighting summary; click a key to edit it
+- **Lighting** — effect, brightness, speed, and rainbow controls
+- **Music** — start/stop the live audio visualiser and choose a design/palette
+- **Settings** — start at login and startup behavior
+- **Logs** — recent application and device activity
+
+Close the vendor app before changing lighting, keymaps, or starting music. Only
+one application should write to the keyboard at a time.
+
+## Uninstall
+
+```bash
+./uninstall.sh
+```
+
+This removes the app, startup entries, and udev rule while keeping your
+settings. To also remove `~/.config/kemove`:
+
+```bash
+./uninstall.sh --purge
+```
+
+## Troubleshooting
+
+### The keyboard is not detected
+
+Check the udev rule and probe the device:
 
 ```bash
 ~/.local/bin/kemove --probe
 ```
 
-If the app reports no keyboard after a replug, run the probe and check that the
-KEMOVE udev rule is installed. If the app-menu entry does not appear
-immediately, run `update-desktop-database ~/.local/share/applications` or log
-out and back in once.
+Replug the keyboard after installing or updating the udev rule.
 
-Run Rust tests:
+### The app is missing from the menu
 
-```bash
-cargo test
-```
-
-## Repository layout
-
-| Directory | Purpose |
-|---|---|
-| `src/` | Native Rust/GTK4 application (`kemove`) |
-| `dist/` | Desktop entry for the native app |
-| `python/` | Python reference CLI, package, tests, and research tools |
-| `app/` | Vendor keyboard XML layouts (vendor binaries are ignored) |
-| `evidence/` | Local captures/dumps; small canonical fixtures are tracked |
-| `designs/`, `presets/` | Lighting/music assets |
-| `docs/` | Device notes, research notes, and plans |
-| `archive/` | Old one-off experiments |
-| `packaging/` | udev rules |
-
-## Python and research tools
-
-The Python utilities moved to `python/`. See [python/README.md](python/README.md)
-for the Python CLI, probes, tests, and capture tools.
-
-Quick read-only examples from the repository root:
+Refresh the desktop database or log out and back in:
 
 ```bash
-PYTHONPATH=python python3 -m kemove.probe
-PYTHONPATH=python python3 -m kemove.lighting_cli read --profile k87-1980
-python3 python/kemove_keymap.py --read
-python3 python/kemove_music_live.py --profile k87-1980 --seconds 30 --force
+update-desktop-database ~/.local/share/applications
 ```
 
-The Python live visualiser is still available as a reference; the native
-`kemove` app includes its own Rust implementation.
+### Something is not working
 
-## Documentation
+Check the log:
 
-- [PROTOCOL.md](PROTOCOL.md) — K61SE/K87 protocol details
-- [docs/DEVICES.md](docs/DEVICES.md) — device profiles and K87 findings
-- [docs/plans/2026-11-25-rust-core-toolkit.md](docs/plans/2026-11-25-rust-core-toolkit.md) — Rust migration plan
+```bash
+tail -n 100 ~/.config/kemove/kemove.log
+```
+
+Or launch the app from a terminal to see messages directly:
+
+```bash
+~/.local/bin/kemove
+```
+
+### Stop the microphone/audio visualiser
+
+Press **Stop music** in the Music page, or quit the app. The original lighting
+state is restored when the visualiser stops.
+
+## More documentation
+
+- [TECHNICAL.md](TECHNICAL.md) — build details, architecture, protocols, developer notes, and Python toolkit
+- [PROTOCOL.md](PROTOCOL.md) — reverse-engineered keyboard protocol
+- [docs/DEVICES.md](docs/DEVICES.md) — device findings and profile notes
+- [python/README.md](python/README.md) — Python CLI and research tools
