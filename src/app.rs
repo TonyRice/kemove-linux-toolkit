@@ -78,6 +78,7 @@ pub struct AppWidgets {
     lighting_label: gtk::Label,
     side_label: gtk::Label,
     status_label: gtk::Label,
+    status_pill: gtk::Label,
     busy_spinner: gtk::Spinner,
     busy_label: gtk::Label,
     refresh_button: gtk::Button,
@@ -224,6 +225,73 @@ impl AppModel {
     }
 }
 
+fn install_style() {
+    let css = r#"
+window, .background {
+    background-color: #0b0d10;
+    color: #e6edf3;
+}
+.sidebar {
+    background-color: #0f1217;
+    border-right: 1px solid #1c222c;
+    padding: 14px 8px;
+}
+.sidebar row {
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin: 3px 0;
+    color: #9aa7b8;
+}
+.sidebar row:hover {
+    background-color: #151a22;
+    color: #e6edf3;
+}
+.sidebar row:selected {
+    background-color: #153d2a;
+    color: #35e07a;
+}
+.brand {
+    font-size: 20px;
+    font-weight: 800;
+    color: #35e07a;
+}
+.section-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #f0f6fc;
+}
+.card {
+    background-color: #12151b;
+    border: 1px solid #202632;
+    border-radius: 14px;
+    padding: 16px;
+}
+.pill {
+    background-color: #13261c;
+    color: #35e07a;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+}
+.pill-off {
+    background-color: #251a1a;
+    color: #ff7b7b;
+}
+.error { color: #ff7b7b; }
+.success { color: #35e07a; }
+"#;
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string(css);
+    if let Some(display) = gtk::gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
 impl SimpleComponent for AppModel {
     type Init = bool;
     type Input = Msg;
@@ -244,6 +312,7 @@ impl SimpleComponent for AppModel {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
+        install_style();
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
         let settings = settings::load();
         let syncing = Rc::new(Cell::new(false));
@@ -574,18 +643,51 @@ impl SimpleComponent for AppModel {
         stack.add_titled(&settings_page, Some("settings"), "Settings");
         stack.add_titled(&logs_page, Some("logs"), "Logs");
 
-        let sidebar = gtk::StackSidebar::new();
-        sidebar.set_stack(&stack);
-        sidebar.set_size_request(190, -1);
+        let sidebar = gtk::ListBox::new();
+        sidebar.add_css_class("sidebar");
+        sidebar.set_selection_mode(gtk::SelectionMode::Single);
+        sidebar.set_size_request(200, -1);
+        for (name, label, icon) in [
+            ("overview", "Overview", "input-keyboard-symbolic"),
+            ("lighting", "Lighting", "display-brightness-symbolic"),
+            ("music", "Music", "audio-speakers-symbolic"),
+            ("settings", "Settings", "preferences-system-symbolic"),
+            ("logs", "Logs", "utilities-terminal-symbolic"),
+        ] {
+            let row = gtk::ListBoxRow::new();
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+            let image = gtk::Image::from_icon_name(icon);
+            image.set_pixel_size(18);
+            let text = gtk::Label::new(Some(label));
+            text.set_xalign(0.0);
+            row_box.append(&image);
+            row_box.append(&text);
+            row.set_child(Some(&row_box));
+            row.set_widget_name(name);
+            sidebar.append(&row);
+        }
+        if let Some(first) = sidebar.row_at_index(0) {
+            sidebar.select_row(Some(&first));
+        }
+        {
+            let stack_nav = stack.clone();
+            sidebar.connect_row_activated(move |_, row| {
+                let name = row.widget_name();
+                stack_nav.set_visible_child_name(name.as_str());
+            });
+        }
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.append(&sidebar);
-        body.append(&gtk::Separator::new(gtk::Orientation::Vertical));
         body.append(&stack);
 
         let header = adw::HeaderBar::new();
-        let title = gtk::Label::new(Some("Kemove"));
-        title.add_css_class("title");
+        let title = gtk::Label::new(Some("KEMOVE"));
+        title.add_css_class("brand");
         header.set_title_widget(Some(&title));
+        let status_pill = gtk::Label::new(Some("NO KEYBOARD"));
+        status_pill.add_css_class("pill");
+        status_pill.add_css_class("pill-off");
+        header.pack_start(&status_pill);
 
         let hide_button = gtk::Button::builder()
             .icon_name("window-minimize-symbolic")
@@ -691,6 +793,7 @@ impl SimpleComponent for AppModel {
             lighting_label,
             side_label,
             status_label,
+            status_pill,
             busy_spinner,
             busy_label,
             refresh_button,
@@ -1022,6 +1125,18 @@ impl SimpleComponent for AppModel {
             for button in &widgets.side_buttons {
                 button.set_sensitive(false);
             }
+        }
+
+        if let Some(state) = &self.state {
+            widgets
+                .status_pill
+                .set_text(&format!("{} CONNECTED", state.profile.name));
+            widgets.status_pill.remove_css_class("pill-off");
+            widgets.status_pill.add_css_class("pill");
+        } else {
+            widgets.status_pill.set_text("NO KEYBOARD");
+            widgets.status_pill.remove_css_class("pill");
+            widgets.status_pill.add_css_class("pill-off");
         }
 
         if let Some((message, error)) = &self.status {
